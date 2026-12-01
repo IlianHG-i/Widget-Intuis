@@ -1,6 +1,9 @@
 import SwiftUI
 import WidgetKit
 import AppIntents
+#if APP_TARGET
+import AppKit
+#endif
 
 // MARK: - Entree
 
@@ -104,10 +107,13 @@ struct NowView: View {
 
 struct RoomColumn: View {
     let room: Room
+    /// Valeur en cours de glissement (app) : affichee tout de suite, avant meme l'envoi a Intuis.
+    @State private var dragTemp: Double?
 
     var body: some View {
+        let shown = dragTemp ?? room.setpoint
         HStack(alignment: .top, spacing: 6) {
-            GlassSlider(room: room).frame(width: 26)
+            GlassSlider(room: room, dragTemp: $dragTemp).frame(width: 26)
             VStack(alignment: .leading, spacing: 2) {
                 Text(room.name)
                     .font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
@@ -118,10 +124,10 @@ struct RoomColumn: View {
                     if room.openWindow { Image(systemName: "window.vertical.open").font(.system(size: 9)).foregroundStyle(.cyan) }
                 }
                 .minimumScaleFactor(0.6).lineLimit(1)
-                Text("→ \(fmt(room.setpoint))")
+                Text("→ \(fmt(shown))")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.color(for: room.setpoint ?? 19))
-                Text(room.mode == "home" ? "Planning" : (room.mode == "manual" ? "Manuel" : room.mode))
+                    .foregroundStyle(Theme.color(for: shown ?? 19))
+                Text(dragTemp != nil ? "Réglage…" : (room.mode == "home" ? "Planning" : (room.mode == "manual" ? "Manuel" : room.mode)))
                     .font(.system(size: 9)).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             }
@@ -130,11 +136,13 @@ struct RoomColumn: View {
     }
 }
 
-/// Curseur vertical "verre clair". WidgetKit n'accepte que des clics (pas de glisser) :
-/// un clic n'importe ou sur la piste place la bille a cet endroit, arrondi au 0,5 deg.
-/// La bille reste a la consigne. Le petit trait blanc a droite = temperature mesuree.
+/// Curseur vertical "verre clair".
+/// - Dans l'APP : on le fait glisser (valeur arrondie au 0,5 deg, envoyee au relachement).
+/// - Dans le WIDGET du bureau (WidgetKit n'accepte que des clics) : un clic place la poignee.
+/// Le petit trait blanc a droite = temperature mesuree.
 struct GlassSlider: View {
     let room: Room
+    @Binding var dragTemp: Double?
 
     static let minT = 10.0, maxT = 25.0, step = 0.5
     private let knobW: CGFloat = 24, knobH: CGFloat = 12, trackW: CGFloat = 12
@@ -142,16 +150,24 @@ struct GlassSlider: View {
     private let values: [Double] = Array(stride(from: 25.0, through: 10.0, by: -0.5)) // haut -> bas
     private let gradient = Gradient(colors: stride(from: 10.0, through: 25.0, by: 1.0).map { Theme.color(for: $0) })
 
+    /// Temperature correspondant a une position verticale (arrondie au 0,5, bornee).
+    private func temp(forY y: CGFloat, H: CGFloat) -> Double {
+        let L = max(H - knobH, 1)
+        let idx = (Double((y - knobH / 2) / L) * Double(values.count) - 0.5).rounded()
+        return min(max(Self.maxT - idx * Self.step, Self.minT), Self.maxT)
+    }
+
     var body: some View {
         GeometryReader { geo in
             let H = geo.size.height
             let L = max(H - knobH, 1)
             let n = Double(values.count)
+            let sp = dragTemp ?? room.setpoint
             let y: (Double) -> CGFloat = { t in
                 let c = min(max(t, Self.minT), Self.maxT)
                 return knobH / 2 + CGFloat((Self.maxT - c) / Self.step + 0.5) * L / CGFloat(n)
             }
-            let knobY = y(room.setpoint ?? Self.minT)
+            let knobY = y(sp ?? Self.minT)
 
             ZStack(alignment: .topLeading) {
                 // Piste en verre : fond quasi transparent, bords fondus (pas de trait net)
@@ -167,7 +183,7 @@ struct GlassSlider: View {
                     .frame(width: trackW, height: H)
                     .position(x: 13, y: H / 2)
 
-                // Remplissage : degrade bleu (froid) -> rouge (chaud), avec halo doux et bords adoucis
+                // Remplissage : degrade froid -> chaud, halo doux et bords adoucis
                 RoundedRectangle(cornerRadius: r - 1)
                     .fill(LinearGradient(gradient: gradient, startPoint: .bottom, endPoint: .top))
                     .frame(width: trackW - 3, height: H - 3)
@@ -181,7 +197,7 @@ struct GlassSlider: View {
                     .saturation(1.15)
                     .opacity(0.88)
                     .blur(radius: 0.5)
-                    .shadow(color: Theme.color(for: room.setpoint ?? Self.minT).opacity(0.45), radius: 4)
+                    .shadow(color: Theme.color(for: sp ?? Self.minT).opacity(0.45), radius: 4)
                     .position(x: 13, y: H / 2)
 
                 // Temperature mesuree : petit repere doux
@@ -203,14 +219,34 @@ struct GlassSlider: View {
                     )
                     .overlay(VStack(spacing: 1.5) {
                         ForEach(0..<3, id: \.self) { _ in
-                            Capsule().fill(Theme.color(for: room.setpoint ?? Self.minT).opacity(0.75)).frame(width: 11, height: 1)
+                            Capsule().fill(Theme.color(for: sp ?? Self.minT).opacity(0.75)).frame(width: 11, height: 1)
                         }
                     })
                     .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
                     .frame(width: knobW, height: knobH)
                     .position(x: 13, y: knobY)
 
-                // Zones cliquables invisibles : une par demi-degre
+                #if APP_TARGET
+                // Glissement : la poignee suit le curseur de la souris, valeur envoyee au relachement
+                Color.clear
+                    .frame(width: 26, height: H)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { v in
+                            let t = temp(forY: v.location.y, H: H)
+                            if dragTemp != t {
+                                dragTemp = t
+                                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                            }
+                        }
+                        .onEnded { v in
+                            let t = temp(forY: v.location.y, H: H)
+                            dragTemp = t
+                            let id = room.id
+                            Task { await Actions.setTemp(roomId: id, temp: t); dragTemp = nil }
+                        })
+                #else
+                // Widget du bureau : zones cliquables invisibles, une par demi-degre
                 VStack(spacing: 0) {
                     ForEach(values, id: \.self) { t in
                         Button(intent: SetTempIntent(roomId: room.id, temp: t)) {
@@ -222,6 +258,7 @@ struct GlassSlider: View {
                 }
                 .padding(.vertical, knobH / 2)
                 .frame(width: 26)
+                #endif
             }
         }
     }

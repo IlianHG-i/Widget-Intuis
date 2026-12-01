@@ -1,69 +1,111 @@
 import SwiftUI
+import AppKit
 import WidgetKit
+import ServiceManagement
 
 @main
 struct IntuisApp: App {
-    var body: some Scene {
-        WindowGroup { ContentView() }
-            .windowResizability(.contentSize)
-    }
-}
-
-/// Apercu interactif : exactement la vue du widget (344x164), mise a jour en direct.
-struct ContentView: View {
-    @State private var loading = false
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @AppStorage("showDesktop") private var showDesktop = true
+    @AppStorage("floating") private var floating = false
     @AppStorage("palette") private var palette = 1
 
-    var body: some View {
-        VStack(spacing: 14) {
-            TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
-                IntuisWidgetView(entry: IntuisEntry(date: ctx.date, snapshot: Store.shared.snapshot,
-                                                    tab: Store.shared.tab, error: Store.shared.lastError))
-                    .id(palette)   // force le redessin complet quand la palette change
-                    .padding(16)
-                    .frame(width: 344, height: 164)
-                    .background(Theme.background)
-                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .stroke(Color.white.opacity(0.12), lineWidth: 1))
-            }
+    var body: some Scene {
+        MenuBarExtra("Intuis", systemImage: "thermometer.medium") {
+            Toggle("Afficher le panneau", isOn: $showDesktop)
+            Toggle("Au-dessus des fenêtres", isOn: $floating)
             Picker("Palette", selection: $palette) {
                 ForEach(Theme.paletteNames.indices, id: \.self) { Text(Theme.paletteNames[$0]).tag($0) }
             }
-            .pickerStyle(.segmented).labelsHidden()
-            HStack(spacing: 10) {
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(statusText).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button(loading ? "…" : "Actualiser") { Task { await reload() } }.disabled(loading)
-                Button("Recharger le widget") { WidgetCenter.shared.reloadAllTimelines() }
-            }
-            .controlSize(.small)
+            Divider()
+            Button("Actualiser") { Task { await Actions.refresh() } }
+            Button("Replacer en haut à gauche") { delegate.controller?.resetPosition() }
+            Toggle("Lancer au démarrage", isOn: Binding(
+                get: { SMAppService.mainApp.status == .enabled },
+                set: { on in try? (on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()) }))
+            Divider()
+            Button("Quitter") { NSApp.terminate(nil) }
         }
-        .padding(20)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var controller: DesktopController?
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        controller = DesktopController()
+    }
+}
+
+/// Premier clic pris en compte meme si le panneau n'est pas au premier plan.
+final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// Panneau pose sur le bureau (au niveau du fond d'ecran, visible sur tous les bureaux).
+/// Contrairement a un widget macOS, il accepte le glissement et se met a jour instantanement.
+final class DesktopController {
+    private let panel: NSPanel
+    private var timer: Timer?
+    private var observer: NSObjectProtocol?
+
+    init() {
+        UserDefaults.standard.register(defaults: ["showDesktop": true, "floating": false, "palette": 1])
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 344, height: 164),
+                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.contentView = FirstMouseHostingView(rootView: DesktopRoot())
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.isMovableByWindowBackground = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        panel.setContentSize(NSSize(width: 344, height: 164))
+        if !panel.setFrameUsingName("IntuisDesktop") { resetPosition() }
+        panel.setFrameAutosaveName("IntuisDesktop")
+        apply()
+
+        observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.apply()
+        }
+        Task { await Actions.refresh() }
+        timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
+            // Relecture reguliere, sauf pendant une ecriture en cours
+            if Store.shared.pendingUntil < Date() { Task { await Actions.refresh() } }
+        }
+    }
+
+    func apply() {
+        let d = UserDefaults.standard
+        panel.level = d.bool(forKey: "floating")
+            ? .floating
+            : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        if d.bool(forKey: "showDesktop") { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
+    }
+
+    func resetPosition() {
+        guard let screen = NSScreen.main else { return }
+        let f = screen.visibleFrame
+        panel.setFrameTopLeftPoint(NSPoint(x: f.minX + 40, y: f.maxY - 40))
+    }
+}
+
+/// Meme vue que le widget (344x164), en direct.
+struct DesktopRoot: View {
+    @AppStorage("palette") private var palette = 1
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+            IntuisWidgetView(entry: IntuisEntry(date: ctx.date, snapshot: Store.shared.snapshot,
+                                                tab: Store.shared.tab, error: Store.shared.lastError))
+                .id(palette)   // redessin complet quand la palette change
+                .padding(16)
+                .frame(width: 344, height: 164)
+                .background(Theme.background)
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 1))
+        }
         .preferredColorScheme(.dark)
-        .task {
-            // Lecture au lancement, puis toutes les 30 s (sauf pendant une ecriture en cours)
-            while !Task.isCancelled {
-                if Store.shared.pendingUntil < Date() { await Actions.refresh() }
-                WidgetCenter.shared.reloadAllTimelines()
-                try? await Task.sleep(nanoseconds: 30_000_000_000)
-            }
-        }
-    }
-
-    private var statusText: String {
-        if let e = Store.shared.lastError { return "Erreur : \(e)" }
-        guard let t = Store.shared.snapshot?.fetchedAt else { return "Connexion…" }
-        let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
-        return "Dernière lecture \(f.string(from: t))"
-    }
-
-    private func reload() async {
-        loading = true
-        await Actions.refresh()
-        WidgetCenter.shared.reloadAllTimelines()
-        loading = false
     }
 }

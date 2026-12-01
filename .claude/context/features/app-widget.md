@@ -69,3 +69,9 @@ Regles apprises a la dure :
 - Cause : une sauvegarde de l'ancienne version (fenetre sam. 19h30 -> dim.) etait reutilisee par la version a 3 etats, qui a besoin de la fenetre depuis ven. 19h30 => ven. soir et sam. matin perdus. Planning repare depuis backups/ (identique, 29 entrees).
 - Correctif : Store.weekendBackup n'est valable que si weekendBackupStart == Weekend.fridayStart (sinon plan de secours) ; syncTimetable relit le planning et echoue s'il ne correspond pas.
 - A garder : toujours une sauvegarde complete du planning dans backups/ avant de tester une ecriture sur le planning.
+
+### Panneau bureau avec vrai glissement (2026-12-01)
+- WidgetKit ne gere pas le glisser : l'app affiche donc la meme vue dans un NSPanel borderless au niveau du bureau (desktopIconWindow+1, tous les Spaces), avec DragGesture (valeur arrondie au 0,5, envoyee au relachement, retour haptique).
+- Flag de compilation APP_TARGET (project.yml) : curseur glissable dans l'app, zones cliquables dans le widget WidgetKit.
+- App en LSUIElement (pas de Dock) : icone dans la barre des menus (afficher/masquer, au-dessus des fenetres, palette, replacer, lancer au demarrage, quitter).
+- Le widget WidgetKit reste dans le projet (galerie de widgets) mais n'est plus necessaire pour l'usage quotidien.

@@ -30,9 +30,6 @@ struct StatsView: View {
 
     @State private var period: Period = .day
     @State private var samples: [Sample] = []
-    @State private var selected: Date?
-    @State private var selectedMode: Date?
-    @State private var selectedHeat: Date?
     private let refresh = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     /// Au-dela de cet ecart entre deux releves, on considere que l'app etait fermee.
@@ -255,6 +252,9 @@ struct StatsView: View {
         let allTemps = measured.map(\.value) + setpoints.map(\.value)
         let lo = max((allTemps.min() ?? 10) - 1, 0), hi = (allTemps.max() ?? 25) + 1
         return card("Températures", "Courbe pleine : mesurée · pointillé : consigne · blanc : extérieur · survole pour le détail") {
+          VStack(alignment: .leading, spacing: 8) {
+            legend(rooms.map { (roomColor($0), $0) })
+            Hover { selection in
             Chart {
                 ForEach(measured) { p in
                     AreaMark(x: .value("Heure", p.date), yStart: .value("min", lo), yEnd: .value("°C", p.value), series: .value("s", "a" + p.series))
@@ -280,7 +280,7 @@ struct StatsView: View {
                         .lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
                         .shadow(color: roomColor(p.room).opacity(0.8), radius: 6)
                 }
-                if let sel = selected {
+                if let sel = selection.wrappedValue {
                     RuleMark(x: .value("Sélection", sel))
                         .foregroundStyle(.white.opacity(0.35))
                         .lineStyle(StrokeStyle(lineWidth: 1))
@@ -299,13 +299,25 @@ struct StatsView: View {
             }
             .chartXScale(domain: domain)
             .chartYScale(domain: lo...hi)
-            .chartXSelection(value: $selected)
+            .chartXSelection(value: selection)
             .transaction { $0.animation = nil }
-            .chartForegroundStyleScale(domain: rooms, range: rooms.map(roomColor))
-            .chartLegend(position: .top, alignment: .leading, spacing: 10)
             .chartXAxis { axisX }
             .chartYAxis { axisY("°") }
             .frame(height: 280)
+            }
+          }
+        }
+    }
+
+    /// Legende maison (la legende native recolore les barres au survol).
+    private func legend(_ items: [(Color, String)]) -> some View {
+        HStack(spacing: 14) {
+            ForEach(items.indices, id: \.self) { i in
+                HStack(spacing: 5) {
+                    Circle().fill(items[i].0).frame(width: 7, height: 7)
+                    Text(items[i].1).font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(.white.opacity(0.7))
+                }
+            }
         }
     }
 
@@ -439,14 +451,17 @@ struct StatsView: View {
         var labels: [String] = []
         for s in segs where !labels.contains(s.label) { labels.append(s.label) }
         return card("Modes", "Zone du planning, réglage manuel, absent ou hors-gel, pièce par pièce") {
+          VStack(alignment: .leading, spacing: 8) {
+            legend(labels.map { (modeColor($0, ranks: ranks), $0) })
+            Hover { selection in
             Chart {
                 ForEach(segs) { seg in
                     BarMark(xStart: .value("Début", seg.start), xEnd: .value("Fin", seg.end),
                             y: .value("Pièce", seg.room), height: .fixed(24))
-                        .foregroundStyle(by: .value("Mode", seg.label))
+                        .foregroundStyle(modeColor(seg.label, ranks: ranks))
                         .cornerRadius(7)
                 }
-                if let sel = selectedMode {
+                if let sel = selection.wrappedValue {
                     let here = rooms.compactMap { room in
                         segs.first { $0.room == room && $0.start <= sel && sel <= $0.end }
                     }
@@ -463,14 +478,14 @@ struct StatsView: View {
                     }
                 }
             }
-            .chartXSelection(value: $selectedMode)
+            .chartXSelection(value: selection)
             .transaction { $0.animation = nil }
             .chartXScale(domain: domain)
-            .chartForegroundStyleScale(domain: labels, range: labels.map { modeColor($0, ranks: ranks) })
-            .chartLegend(position: .top, alignment: .leading, spacing: 10)
             .chartXAxis { axisX }
             .chartYAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(.white.opacity(0.7)) } }
-            .frame(height: CGFloat(max(rooms.count, 1)) * 40 + 60)
+            .frame(height: CGFloat(max(rooms.count, 1)) * 40 + 40)
+            }
+          }
         }
     }
 
@@ -516,13 +531,16 @@ struct StatsView: View {
                     .font(.system(size: 13, design: .rounded)).foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: .infinity, minHeight: 120)
             } else {
+              VStack(alignment: .leading, spacing: 8) {
+                legend(rooms.map { (roomColor($0), $0) })
+                Hover { selection in
                 Chart {
                     ForEach(data) { h in
                         BarMark(x: .value("Jour", h.day, unit: .day), y: .value("Heures", h.hours))
-                            .foregroundStyle(by: .value("Pièce", h.room))
+                            .foregroundStyle(roomColor(h.room))
                             .cornerRadius(6)
                     }
-                    if let sel = selectedHeat {
+                    if let sel = selection.wrappedValue {
                         let day = Calendar.current.startOfDay(for: sel)
                         let dayRows = data.filter { $0.day == day }
                         RuleMark(x: .value("Jour", day, unit: .day))
@@ -539,10 +557,8 @@ struct StatsView: View {
                         }
                     }
                 }
-                .chartXSelection(value: $selectedHeat)
+                .chartXSelection(value: selection)
                 .transaction { $0.animation = nil }   // pas d'animation au survol
-                .chartForegroundStyleScale(domain: rooms, range: rooms.map(roomColor))
-                .chartLegend(position: .top, alignment: .leading, spacing: 10)
                 .chartXAxis {
                     AxisMarks(values: .stride(by: .day)) { _ in
                         AxisValueLabel(format: .dateTime.weekday(.abbreviated).day()).foregroundStyle(.white.opacity(0.5))
@@ -550,7 +566,18 @@ struct StatsView: View {
                 }
                 .chartYAxis { axisY("h") }
                 .frame(height: 200)
+                }
+              }
             }
         }
     }
+}
+
+/// Porte l'etat de survol d'UN graphe : survoler ne redessine que ce graphe, pas toute la fenetre
+/// (le fond flou et les autres cartes clignotaient quand l'etat vivait dans la vue parente).
+private struct Hover<Content: View>: View {
+    @State private var value: Date?
+    private let content: (Binding<Date?>) -> Content
+    init(@ViewBuilder _ content: @escaping (Binding<Date?>) -> Content) { self.content = content }
+    var body: some View { content($value) }
 }

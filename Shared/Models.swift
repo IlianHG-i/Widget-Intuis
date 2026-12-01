@@ -42,16 +42,53 @@ struct Snapshot: Codable {
     var defaultDuration: Int
     var fetchedAt: Date
 
-    func currentZone(at date: Date = Date()) -> Zone? {
-        let entries = timetable.sorted { $0.offset < $1.offset }
-        guard !entries.isEmpty else { return nil }
+    /// (jour 0 = lundi ... 6 = dimanche, minute depuis lundi 00:00) dans le fuseau de la maison
+    func weekPosition(at date: Date = Date()) -> (day: Int, weekMinute: Int) {
         var cal = Calendar(identifier: .iso8601)
         cal.timeZone = TimeZone(identifier: timezone) ?? .current
         let c = cal.dateComponents([.weekday, .hour, .minute], from: date)
-        // Calendar iso8601 : 1 = lundi
-        let weekMinute = ((c.weekday ?? 1) - 1) * 1440 + (c.hour ?? 0) * 60 + (c.minute ?? 0)
-        let entry = entries.last(where: { $0.offset <= weekMinute }) ?? entries.last!
+        let day = (c.weekday ?? 1) - 1   // iso8601 : 1 = lundi
+        return (day, day * 1440 + (c.hour ?? 0) * 60 + (c.minute ?? 0))
+    }
+
+    func currentZone(at date: Date = Date()) -> Zone? {
+        let entries = timetable.sorted { $0.offset < $1.offset }
+        guard !entries.isEmpty else { return nil }
+        let w = weekPosition(at: date).weekMinute
+        let entry = entries.last(where: { $0.offset <= w }) ?? entries.last!
         return zones.first { $0.id == entry.zoneId }
+    }
+
+    struct DaySegment: Identifiable {
+        let id: Int
+        let zoneId: Int
+        let start: Double   // 0...1 dans la journee
+        let end: Double
+    }
+
+    /// Plages d'une journee (0 = lundi), avec la zone active a minuit reportee de la veille.
+    func daySegments(_ day: Int) -> [DaySegment] {
+        let entries = timetable.sorted { $0.offset < $1.offset }
+        guard !entries.isEmpty else { return [] }
+        let dayStart = day * 1440, dayEnd = dayStart + 1440
+        var current = (entries.last(where: { $0.offset <= dayStart }) ?? entries.last!).zoneId
+        var cursor = dayStart
+        var out: [DaySegment] = []
+        for e in entries where e.offset > dayStart && e.offset < dayEnd {
+            out.append(DaySegment(id: out.count, zoneId: current, start: Double(cursor - dayStart) / 1440, end: Double(e.offset - dayStart) / 1440))
+            current = e.zoneId; cursor = e.offset
+        }
+        out.append(DaySegment(id: out.count, zoneId: current, start: Double(cursor - dayStart) / 1440, end: 1))
+        return out
+    }
+
+    /// Rang de chaque zone par temperature moyenne (froid -> chaud), pour lui donner une couleur distincte.
+    func zoneRanks() -> [Int: Double] {
+        func avg(_ z: Zone) -> Double { z.temps.isEmpty ? 0 : z.temps.values.reduce(0, +) / Double(z.temps.count) }
+        let sorted = zones.sorted { (avg($0), $0.id) < (avg($1), $1.id) }
+        var out: [Int: Double] = [:]
+        for (i, z) in sorted.enumerated() { out[z.id] = sorted.count > 1 ? Double(i) / Double(sorted.count - 1) : 0.5 }
+        return out
     }
 
     static let sample = Snapshot(

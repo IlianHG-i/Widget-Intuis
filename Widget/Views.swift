@@ -227,51 +227,108 @@ struct GlassSlider: View {
     }
 }
 
-// MARK: - Onglet "Planning" : modes globaux + zones
+// MARK: - Onglet "Planning" : modes (gauche) + planning de la semaine (droite)
 
 struct PlanningView: View {
     let snap: Snapshot
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 5) {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(spacing: 5) {
                 modeButton("Planning", "schedule", "calendar")
                 modeButton("Absent", "away", "figure.walk.departure")
                 modeButton("Hors-gel", "hg", "snowflake")
             }
-            .frame(height: 30)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 3), spacing: 5) {
-                ForEach(snap.zones) { z in
-                    let hot = z.temps.values.max() ?? 19
-                    Button(intent: ApplyZoneIntent(zoneId: z.id)) {
-                        HStack(spacing: 4) {
-                            Text(z.name).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
-                            Spacer(minLength: 0)
-                            Text(fmt(z.temps.values.isEmpty ? nil : z.temps.values.reduce(0, +) / Double(z.temps.count)))
-                                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.8))
-                        }
-                        .padding(.horizontal, 7)
-                        .frame(maxHeight: .infinity)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(Theme.color(for: hot).opacity(0.28)))
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.color(for: hot).opacity(0.6), lineWidth: 1))
-                    }.buttonStyle(.plain)
+            .frame(width: 80)
+
+            VStack(spacing: 4) {
+                if snap.timetable.isEmpty {
+                    Spacer()
+                    Text("Aucun planning trouvé").font(.caption2).foregroundStyle(.secondary)
+                    Spacer()
+                } else {
+                    WeekTimetable(snap: snap)
                 }
+                legend
             }
-            .frame(maxHeight: .infinity)
         }
+        .frame(maxHeight: .infinity)
+    }
+
+    private var legend: some View {
+        let ranks = snap.zoneRanks()
+        return HStack(spacing: 5) {
+            ForEach(snap.zones.sorted { (ranks[$0.id] ?? 0) < (ranks[$1.id] ?? 0) }) { z in
+                Button(intent: ApplyZoneIntent(zoneId: z.id)) {
+                    HStack(spacing: 2) {
+                        RoundedRectangle(cornerRadius: 1.5).fill(zoneColor(ranks[z.id] ?? 0.5)).frame(width: 6, height: 6)
+                        Text(z.name).font(.system(size: 8, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                    .frame(maxWidth: .infinity)
+                }.buttonStyle(.plain)
+            }
+        }
+        .frame(height: 12)
     }
 
     private func modeButton(_ title: String, _ mode: String, _ icon: String) -> some View {
         let active = snap.thermMode == mode
         return Button(intent: SetModeIntent(mode: mode)) {
-            HStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 10))
+            HStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 10)).frame(width: 14)
                 Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
             }
+            .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: 8)
                 .fill(active ? Color.accentColor : Color.white.opacity(0.10)))
             .foregroundStyle(.white)
         }.buttonStyle(.plain)
+    }
+}
+
+/// Couleur d'une zone : repartie sur la palette selon son rang de temperature (toutes distinctes).
+func zoneColor(_ rank: Double) -> Color { Theme.color(for: 10 + 15 * rank) }
+
+/// Planning de la semaine : une barre de 24 h par jour (lundi en haut), coloree par zone.
+/// Le trait blanc = maintenant (sur la ligne du jour en cours).
+struct WeekTimetable: View {
+    let snap: Snapshot
+    private static let days = ["L", "M", "M", "J", "V", "S", "D"]
+
+    var body: some View {
+        let ranks = snap.zoneRanks()
+        let pos = snap.weekPosition()
+        let nowFrac = Double(pos.weekMinute - pos.day * 1440) / 1440
+        VStack(spacing: 2) {
+            ForEach(0..<7, id: \.self) { d in
+                HStack(spacing: 4) {
+                    Text(Self.days[d])
+                        .font(.system(size: 8, weight: d == pos.day ? .heavy : .regular))
+                        .foregroundStyle(d == pos.day ? .white : .white.opacity(0.55))
+                        .frame(width: 8)
+                    GeometryReader { geo in
+                        let W = geo.size.width
+                        ZStack(alignment: .topLeading) {
+                            ForEach(snap.daySegments(d)) { seg in
+                                Rectangle().fill(zoneColor(ranks[seg.zoneId] ?? 0.5))
+                                    .frame(width: max(W * (seg.end - seg.start), 0.5))
+                                    .offset(x: W * seg.start)
+                            }
+                            if d == pos.day {
+                                Rectangle().fill(.white).frame(width: 1.5)
+                                    .shadow(color: .black.opacity(0.6), radius: 1)
+                                    .offset(x: W * nowFrac - 0.75)
+                            }
+                        }
+                        .frame(width: W, height: geo.size.height, alignment: .topLeading)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 2.5))
+                    .opacity(d == pos.day ? 1 : 0.85)
+                }
+                .frame(maxHeight: .infinity)
+            }
+        }
     }
 }

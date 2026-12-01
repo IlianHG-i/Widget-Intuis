@@ -1,0 +1,10 @@
+.env
+.build/
+DerivedData/
+*.xcuserstate
+.DS_Store
+homesdata.json
+homestatus.json
+Shared/Config.generated.swift
+*.xcodeproj
+build/

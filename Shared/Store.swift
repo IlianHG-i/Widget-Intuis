@@ -1,0 +1,35 @@
+import Foundation
+
+/// Etat persistant local (cache du dernier snapshot, onglet choisi, derniere erreur).
+final class Store {
+    static let shared = Store()
+    private let d = UserDefaults.standard
+
+    var snapshot: Snapshot? {
+        get {
+            guard let data = d.data(forKey: "snapshot") else { return nil }
+            let dec = JSONDecoder(); dec.dateDecodingStrategy = .secondsSince1970
+            return try? dec.decode(Snapshot.self, from: data)
+        }
+        set {
+            let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
+            d.set(newValue.flatMap { try? enc.encode($0) }, forKey: "snapshot")
+        }
+    }
+
+    /// "now" ou "planning"
+    var tab: String {
+        get { d.string(forKey: "tab") ?? "now" }
+        set { d.set(newValue, forKey: "tab") }
+    }
+
+    var lastError: String? {
+        get { d.string(forKey: "lastError") }
+        set { d.set(newValue, forKey: "lastError") }
+    }
+
+    var tokenData: Data? {
+        get { d.data(forKey: "token") }
+        set { d.set(newValue, forKey: "token") }
+    }
+}

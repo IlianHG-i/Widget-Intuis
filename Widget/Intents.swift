@@ -71,3 +71,13 @@ struct RefreshIntent: AppIntent {
         return .result()
     }
 }
+
+struct ResetIntent: AppIntent {
+    static let title: LocalizedStringResource = "Revenir au planning"
+    init() {}
+    func perform() async throws -> some IntentResult {
+        await Actions.resetToPlanning()
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}

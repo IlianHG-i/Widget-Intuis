@@ -14,7 +14,8 @@ targets:
   Intuis:
     type: application
     platform: macOS
-    sources: [App, Shared]
+    # Les vues du widget sont aussi compilees dans l'app pour un apercu interactif en direct
+    sources: [App, Shared, Widget/Views.swift, Widget/Intents.swift, Widget/Theme.swift]
     dependencies:
       - target: IntuisWidget
     settings:

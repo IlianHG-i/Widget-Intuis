@@ -47,19 +47,32 @@ struct TopBar: View {
             tabButton("Planning", tab: "planning")
             Spacer(minLength: 2)
             if let e = entry.error, entry.snapshot != nil {
-                Text(e).font(.system(size: 8)).foregroundStyle(.orange).lineLimit(1).frame(maxWidth: 80)
+                Text(e).font(.system(size: 8)).foregroundStyle(.orange).lineLimit(1).frame(maxWidth: 55)
             } else if entry.tab == "planning", let z = entry.snapshot?.currentZone() {
                 Text(z.name).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
             } else if let o = entry.snapshot?.outdoorTemp {
                 Label(fmt(o), systemImage: "thermometer.sun")
                     .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
             }
+            resetButton
             Button(intent: RefreshIntent()) {
                 Image(systemName: "arrow.clockwise").font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary).frame(width: 18, height: 18)
             }.buttonStyle(.plain)
         }
         .frame(height: 22)
+    }
+
+    /// Reset : supprime les valeurs mises a la main, retour aux valeurs du planning.
+    private var resetButton: some View {
+        let dirty = entry.snapshot.map { $0.thermMode != "schedule" || $0.rooms.contains { $0.mode != "home" } } ?? false
+        return Button(intent: ResetIntent()) {
+            Label("Reset", systemImage: "arrow.uturn.backward")
+                .font(.system(size: 10, weight: .semibold))
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(dirty ? 0.20 : 0.07)))
+                .foregroundStyle(Color.white.opacity(dirty ? 0.95 : 0.4))
+        }.buttonStyle(.plain)
     }
 
     private func tabButton(_ title: String, tab: String) -> some View {
@@ -124,7 +137,8 @@ struct GlassSlider: View {
     let room: Room
 
     static let minT = 10.0, maxT = 25.0, step = 0.5
-    private let knobW: CGFloat = 24, knobH: CGFloat = 15, trackW: CGFloat = 11
+    private let knobW: CGFloat = 24, knobH: CGFloat = 12, trackW: CGFloat = 12
+    private let r: CGFloat = 2.5   // coins quasi droits : forme rectangulaire
     private let values: [Double] = Array(stride(from: 25.0, through: 10.0, by: -0.5)) // haut -> bas
     private let gradient = Gradient(colors: stride(from: 10.0, through: 25.0, by: 1.0).map { Theme.color(for: $0) })
 
@@ -141,15 +155,15 @@ struct GlassSlider: View {
 
             ZStack(alignment: .topLeading) {
                 // Piste en verre
-                Capsule().fill(Color.white.opacity(0.07))
-                    .overlay(Capsule().stroke(
+                RoundedRectangle(cornerRadius: r).fill(Color.white.opacity(0.07))
+                    .overlay(RoundedRectangle(cornerRadius: r).stroke(
                         LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.06), .white.opacity(0.25)],
                                        startPoint: .top, endPoint: .bottom), lineWidth: 1))
                     .frame(width: trackW, height: H)
                     .position(x: 13, y: H / 2)
 
-                // Partie remplie : degrade bleu (froid) -> rouge (chaud), jusqu'a la bille
-                Capsule()
+                // Partie remplie : degrade bleu (froid) -> rouge (chaud), jusqu'a la poignee
+                RoundedRectangle(cornerRadius: r - 1)
                     .fill(LinearGradient(gradient: gradient, startPoint: .bottom, endPoint: .top))
                     .frame(width: trackW - 3, height: H - 3)
                     .mask(alignment: .bottom) { Rectangle().frame(height: max(H - knobY, 0)) }
@@ -158,19 +172,23 @@ struct GlassSlider: View {
 
                 // Temperature mesuree
                 if let m = room.measured {
-                    Capsule().fill(.white).frame(width: 7, height: 2)
+                    Rectangle().fill(.white).frame(width: 7, height: 2)
                         .shadow(color: .black.opacity(0.6), radius: 1)
                         .position(x: 13 + trackW / 2 + 3, y: y(m))
                 }
 
-                // Bille de verre
-                RoundedRectangle(cornerRadius: 7.5)
+                // Poignee de verre rectangulaire, avec stries
+                RoundedRectangle(cornerRadius: r)
                     .fill(Color.white.opacity(0.30))
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 7.5))
-                    .overlay(RoundedRectangle(cornerRadius: 7.5).stroke(
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: r))
+                    .overlay(RoundedRectangle(cornerRadius: r).stroke(
                         LinearGradient(colors: [.white.opacity(0.9), .white.opacity(0.25)],
                                        startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                    .overlay(Capsule().fill(Theme.color(for: room.setpoint ?? Self.minT)).frame(width: 8, height: 3))
+                    .overlay(VStack(spacing: 1.5) {
+                        ForEach(0..<3, id: \.self) { _ in
+                            Rectangle().fill(Theme.color(for: room.setpoint ?? Self.minT).opacity(0.95)).frame(width: 12, height: 1)
+                        }
+                    })
                     .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
                     .frame(width: knobW, height: knobH)
                     .position(x: 13, y: knobY)

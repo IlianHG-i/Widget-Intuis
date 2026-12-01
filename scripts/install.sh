@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compile, installe dans ~/Applications et verifie que macOS a bien pris le widget a jour.
-# A utiliser pour TOUTE mise a jour. Ne jamais faire "killall chronod" juste apres l'install.
+# A utiliser pour TOUTE mise a jour. Rien n'est tue pendant l'installation : seulement apres un echec constate.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -11,34 +11,31 @@ LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.
 ./scripts/build.sh
 osascript -e 'tell application "Intuis" to quit' 2>/dev/null || true
 sleep 1
+# La copie dans build/ est enregistree par xcodebuild et prend le pas sur ~/Applications : on la desenregistre.
+"$LSR" -u build/Build/Products/Release/Intuis.app 2>/dev/null || true
 rm -rf "$APP" && cp -R build/Build/Products/Release/Intuis.app "$APP"
-"$LSR" -u build/Build/Products/Release/Intuis.app 2>/dev/null || true   # evite un 2e enregistrement (version differente)
 "$LSR" -f "$APP"
 pluginkit -a "$APP/Contents/PlugIns/IntuisWidget.appex"
-# Le processus du widget encore vivant est de l'ancienne version : macOS refuserait d'enregistrer son rendu
-# ("Bundle version did not match"). On le tue (PAS chronod) pour que la nouvelle version soit lancee.
-killall IntuisWidget 2>/dev/null || true
-open "$APP"   # l'app recharge les timelines au lancement
+# IMPORTANT : ne rien tuer ici. macOS lit la liste des widgets en lancant l'extension ; la tuer l'empeche de finir.
+open "$APP"
 
-# Attend que chronod (service des widgets) ait relu les descripteurs de CETTE version
-VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Contents/PlugIns/IntuisWidget.appex/Contents/Info.plist")
-TMP=$(mktemp -d); G=~/Library/Group\ Containers/group.com.apple.chronod/chronod
-for i in $(seq 1 30); do
-  cp "$G"/chrono.sql* "$TMP"/ 2>/dev/null || true
-  OK=$(python3 -I - "$TMP/chrono.sql" "$VERSION" "$KIND" <<'PY'
-import sqlite3, sys, plistlib
-db, version, kind = sys.argv[1:4]
-c = sqlite3.connect(db)
-v = c.execute("select version from ExtensionMetadata where bundleIdentifier like '%ilianhg%'").fetchone()
-d = c.execute("select data from Descriptors where bundleIdentifier like '%ilianhg%'").fetchone()
-kinds = [o for o in plistlib.loads(d[0])["$objects"] if isinstance(o, str)] if d else []
-print("ok" if v and version in v[0] and kind in kinds else "no")
-PY
-  ) || OK=no
-  [ "$OK" = "ok" ] && { echo "Widget a jour (version $VERSION). Les widgets deja poses se rafraichissent tout seuls."; rm -rf "$TMP"; exit 0; }
-  sleep 2
-done
-rm -rf "$TMP"
-echo "ATTENTION : macOS n'a pas encore relu le widget (version $VERSION)."
-echo "Ferme/rouvre la galerie des widgets, ou deconnecte/reconnecte ta session."
+# Verification : on attend un rechargement REUSSI du widget (lu dans les logs de macOS).
+# Si ca ne passe pas (ancien processus / service bloque), on relance le processus du widget, puis chronod en dernier recours.
+START=$(date "+%Y-%m-%d %H:%M:%S")
+reload_ok() {
+  /usr/bin/log show --start "$START" --style compact \
+    --predicate 'process == "chronod" AND eventMessage CONTAINS "IntuisMediumWidget" AND eventMessage CONTAINS "reload: succeeded"' 2>/dev/null | grep -q succeeded
+}
+wait_ok() { for i in $(seq 1 "$1"); do reload_ok && return 0; sleep 2; done; return 1; }
+
+if wait_ok 10; then echo "Widget a jour : rechargement reussi."; exit 0; fi
+echo "Pas de rechargement reussi : relance du processus du widget..."
+killall IntuisWidget 2>/dev/null || true
+START=$(date "+%Y-%m-%d %H:%M:%S"); open "$APP"
+if wait_ok 10; then echo "Widget a jour (apres relance du processus)."; exit 0; fi
+echo "Toujours bloque : relance du service des widgets (chronod)..."
+killall chronod 2>/dev/null || true
+START=$(date "+%Y-%m-%d %H:%M:%S")
+if wait_ok 15; then echo "Widget a jour (apres relance de chronod)."; exit 0; fi
+echo "ATTENTION : le widget ne s'est pas recharge. Clique sur le bouton de rechargement du widget, ou re-ajoute-le depuis la galerie."
 exit 1

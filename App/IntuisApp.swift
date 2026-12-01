@@ -9,46 +9,55 @@ struct IntuisApp: App {
     }
 }
 
+/// Apercu interactif : exactement la vue du widget (344x164), mise a jour en direct.
 struct ContentView: View {
-    @State private var snap: Snapshot?
-    @State private var error: String?
     @State private var loading = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Intuis").font(.largeTitle.bold())
-            if let snap {
-                Text("\(snap.homeName) · extérieur \(fmt(snap.outdoorTemp))").foregroundStyle(.secondary)
-                ForEach(snap.rooms) { r in
-                    HStack {
-                        Text(r.name)
-                        Spacer()
-                        Text("\(fmt(r.measured)) → \(fmt(r.setpoint))").monospacedDigit()
-                    }
-                }
+        VStack(spacing: 14) {
+            TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+                IntuisWidgetView(entry: IntuisEntry(date: ctx.date, snapshot: Store.shared.snapshot,
+                                                    tab: Store.shared.tab, error: Store.shared.lastError))
+                    .padding(16)
+                    .frame(width: 344, height: 164)
+                    .background(Theme.background)
+                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .stroke(Color.white.opacity(0.12), lineWidth: 1))
             }
-            if let error { Text(error).foregroundStyle(.red).font(.caption) }
-            HStack {
-                Button(loading ? "Connexion…" : "Tester la connexion") { Task { await load() } }
-                    .disabled(loading)
+            HStack(spacing: 10) {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(statusText).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(loading ? "…" : "Actualiser") { Task { await reload() } }.disabled(loading)
                 Button("Recharger le widget") { WidgetCenter.shared.reloadAllTimelines() }
             }
-            Divider()
-            Text("Ajouter le widget : clic droit sur le bureau → Modifier les widgets → Intuis (grand format).")
-                .font(.caption).foregroundStyle(.secondary)
+            .controlSize(.small)
         }
-        .padding(24).frame(width: 420)
-        .task { await load() }
+        .padding(20)
+        .preferredColorScheme(.dark)
+        .task {
+            // Lecture au lancement, puis toutes les 30 s (sauf pendant une ecriture en cours)
+            while !Task.isCancelled {
+                if Store.shared.pendingUntil < Date() { await Actions.refresh() }
+                WidgetCenter.shared.reloadAllTimelines()
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+            }
+        }
     }
 
-    private func load() async {
+    private var statusText: String {
+        if let e = Store.shared.lastError { return "Erreur : \(e)" }
+        guard let t = Store.shared.snapshot?.fetchedAt else { return "Connexion…" }
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
+        return "Dernière lecture \(f.string(from: t))"
+    }
+
+    private func reload() async {
         loading = true
-        defer { loading = false }
-        do {
-            let s = try await IntuisClient.shared.fetchSnapshot()
-            Store.shared.snapshot = s
-            snap = s; error = nil
-            WidgetCenter.shared.reloadAllTimelines()
-        } catch { self.error = error.localizedDescription }
+        await Actions.refresh()
+        WidgetCenter.shared.reloadAllTimelines()
+        loading = false
     }
 }

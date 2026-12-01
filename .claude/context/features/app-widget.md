@@ -33,3 +33,9 @@ Regles apprises a la dure :
 - Ne PAS faire `killall chronod` juste apres l'installation : il n'a pas fini de relire les descripteurs et garde la liste perimee.
 - Une mise a jour du code seul (meme kind, memes tailles) ne demande aucune action : le widget deja pose se met a jour.
 - Debug : `/usr/bin/log show --last 5m --predicate 'process == "chronod" OR process == "IntuisWidget"'` (utiliser /usr/bin/log, `log` est masque dans zsh).
+
+### Mise a jour du workflow (apres plusieurs essais)
+- Apercu interactif DANS l'app (fenetre = vue du widget, 344x164, mise a jour en direct) : c'est la boucle de dev principale, pas besoin d'attendre macOS.
+- xcodebuild enregistre une copie dans build/ aupres de LaunchServices : elle prend le pas sur ~/Applications (ancien processus, "Bundle version did not match",
+  "connection invalidated pid -1"). install.sh la desenregistre (lsregister -u).
+- Ne rien tuer PENDANT l'installation (macOS lit les descripteurs en lancant l'extension). Verification = log "reload: succeeded" ; sinon relance IntuisWidget puis chronod.

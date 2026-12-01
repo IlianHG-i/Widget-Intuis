@@ -73,4 +73,23 @@ enum Actions {
             if mode == "schedule" { try await IntuisClient.shared.roomsBackToSchedule(homeId: s.homeId, roomIds: manual) }
         })
     }
+
+    /// Reset : enleve toutes les valeurs manuelles, les pieces repartent sur le planning.
+    static func resetToPlanning() async {
+        guard let snap = Store.shared.snapshot else { return }
+        let manual = snap.rooms.filter { $0.mode != "home" }.map(\.id)
+        let needMode = snap.thermMode != "schedule"
+        guard !manual.isEmpty || needMode else { return }
+        let zone = snap.currentZone()
+        await run(optimistic: { s in
+            s.thermMode = "schedule"
+            for i in s.rooms.indices where manual.contains(s.rooms[i].id) {
+                s.rooms[i].mode = "home"
+                if let t = zone?.temps[s.rooms[i].id] { s.rooms[i].setpoint = t }
+            }
+        }, call: { s in
+            if needMode { try await IntuisClient.shared.setThermMode(homeId: s.homeId, mode: "schedule") }
+            try await IntuisClient.shared.roomsBackToSchedule(homeId: s.homeId, roomIds: manual)
+        })
+    }
 }

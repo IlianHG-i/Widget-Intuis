@@ -144,6 +144,7 @@ struct StatsView: View {
 
     /// Libelle du mode d'une piece a un releve : manuel, absent, hors-gel, ou zone du planning.
     private func label(_ s: Sample) -> String {
+        if s.roomMode.isEmpty { return "Inconnu" }   // historique importe depuis l'API : pas de mode
         if s.homeMode == "away" { return "Absent" }
         if s.homeMode == "hg" { return "Hors-gel" }
         switch s.roomMode {

@@ -23,7 +23,7 @@ struct IntuisApp: App {
             }
             Divider()
             Button("Statistiques…") {
-                NSApp.activate(ignoringOtherApps: true)
+                AppMode.standalone(true)
                 openWindow(id: "stats")
             }
             Button("Actualiser") { Task { await Actions.refresh() } }

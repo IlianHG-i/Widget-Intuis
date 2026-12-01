@@ -2,6 +2,18 @@ import SwiftUI
 import Charts
 import AppKit
 
+/// L'app vit dans la barre des menus (sans Dock). Tant que la fenetre de stats est ouverte, elle devient
+/// une vraie application : icone dans le Dock, Cmd+Tab, focus clavier. A la fermeture, retour en mode discret.
+enum AppMode {
+    static func standalone(_ on: Bool) {
+        NSApp.setActivationPolicy(on ? .regular : .accessory)
+        if on {
+            NSApp.activate(ignoringOtherApps: true)
+            NSApp.windows.first { $0.identifier?.rawValue.contains("stats") == true }?.makeKeyAndOrderFront(nil)
+        }
+    }
+}
+
 /// Fenetre de statistiques : lit l'historique CSV (Shared/StatsLog.swift) et trace des graphiques.
 struct StatsView: View {
     enum Period: String, CaseIterable, Identifiable {
@@ -38,7 +50,8 @@ struct StatsView: View {
         }
         .frame(minWidth: 720, minHeight: 560)
         .preferredColorScheme(.dark)
-        .onAppear(perform: reload)
+        .onAppear { AppMode.standalone(true); reload() }
+        .onDisappear { AppMode.standalone(false) }
         .onChange(of: period) { _ in reload() }
         .onReceive(refresh) { _ in reload() }
     }

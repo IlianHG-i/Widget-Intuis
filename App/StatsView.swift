@@ -360,20 +360,24 @@ struct StatsView: View {
         }
     }
 
-    private func modeColor(_ label: String) -> Color {
+    /// Rang (froid -> chaud) de chaque zone du planning, par nom : sert a reprendre les couleurs de l'onglet Planning.
+    private func zoneRankByName() -> [String: Double] {
+        guard let snap = Store.shared.snapshot else { return [:] }
+        let ranks = snap.zoneRanks()
+        var out: [String: Double] = [:]
+        for z in snap.zones { out[z.name.lowercased()] = ranks[z.id] }
+        return out
+    }
+
+    /// Zones du planning : meme couleur que dans le widget (zoneColor). Les autres libelles ont une couleur fixe.
+    private func modeColor(_ label: String, ranks: [String: Double]) -> Color {
+        if let r = ranks[label.lowercased()] { return zoneColor(r) }
         switch label.lowercased() {
-        case "comfort", "confort": return hex(0xFF8A00)
-        case "nuit": return hex(0x5B6CFF)
-        case "absent": return hex(0x6F7C93)
-        case "eco": return hex(0x30E070)
         case "manuel": return hex(0xFF3DAE)
         case "hors-gel": return hex(0x00C8FF)
         case "éteint": return hex(0x444B5C)
         case "inconnu": return .white.opacity(0.14)
-        case "planning": return hex(0x9B6BFF)
-        default:
-            let i = abs(label.hashValue) % Self.neon.count
-            return Self.neon[i]
+        default: return hex(0x9B6BFF)
         }
     }
 
@@ -399,6 +403,7 @@ struct StatsView: View {
 
     private var modesCard: some View {
         let segs = segments
+        let ranks = zoneRankByName()
         var labels: [String] = []
         for s in segs where !labels.contains(s.label) { labels.append(s.label) }
         return card("Modes", "Zone du planning, réglage manuel, absent ou hors-gel, pièce par pièce") {
@@ -409,7 +414,7 @@ struct StatsView: View {
                     .cornerRadius(7)
             }
             .chartXScale(domain: domain)
-            .chartForegroundStyleScale(domain: labels, range: labels.map(modeColor))
+            .chartForegroundStyleScale(domain: labels, range: labels.map { modeColor($0, ranks: ranks) })
             .chartLegend(position: .top, alignment: .leading, spacing: 10)
             .chartXAxis { axisX }
             .chartYAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(.white.opacity(0.7)) } }

@@ -207,11 +207,11 @@ struct StatsView: View {
     // MARK: Temperatures
 
     private struct Pt: Identifiable {
-        let id = UUID()
         let date: Date
         let room: String
         let value: Double
         let series: String
+        var id: String { "\(series)|\(date.timeIntervalSince1970)" }
     }
 
     /// Points d'une serie, avec un identifiant de morceau qui change apres un trou (la courbe est alors coupee).
@@ -300,6 +300,7 @@ struct StatsView: View {
             .chartXScale(domain: domain)
             .chartYScale(domain: lo...hi)
             .chartXSelection(value: $selected)
+            .transaction { $0.animation = nil }
             .chartForegroundStyleScale(domain: rooms, range: rooms.map(roomColor))
             .chartLegend(position: .top, alignment: .leading, spacing: 10)
             .chartXAxis { axisX }
@@ -370,11 +371,11 @@ struct StatsView: View {
     // MARK: Modes
 
     private struct Segment: Identifiable {
-        let id = UUID()
         let room: String
         let start: Date
         let end: Date
         let label: String
+        var id: String { "\(room)|\(start.timeIntervalSince1970)|\(label)" }
     }
 
     /// Libelle du mode d'une piece a un releve : manuel, absent, hors-gel, ou zone du planning.
@@ -463,6 +464,7 @@ struct StatsView: View {
                 }
             }
             .chartXSelection(value: $selectedMode)
+            .transaction { $0.animation = nil }
             .chartXScale(domain: domain)
             .chartForegroundStyleScale(domain: labels, range: labels.map { modeColor($0, ranks: ranks) })
             .chartLegend(position: .top, alignment: .leading, spacing: 10)
@@ -475,10 +477,11 @@ struct StatsView: View {
     // MARK: Chauffe
 
     private struct HeatDay: Identifiable {
-        let id = UUID()
         let day: Date
         let room: String
         let hours: Double
+        /// Identifiant stable (un UUID change a chaque redessin et fait clignoter les barres au survol).
+        var id: String { "\(day.timeIntervalSince1970)|\(room)" }
     }
 
     /// Heures de chauffe estimees : temps ou la consigne depassait la mesure de plus de 0,2 degre.
@@ -537,6 +540,7 @@ struct StatsView: View {
                     }
                 }
                 .chartXSelection(value: $selectedHeat)
+                .transaction { $0.animation = nil }   // pas d'animation au survol
                 .chartForegroundStyleScale(domain: rooms, range: rooms.map(roomColor))
                 .chartLegend(position: .top, alignment: .leading, spacing: 10)
                 .chartXAxis {

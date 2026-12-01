@@ -14,6 +14,10 @@ enum AppMode {
     }
 }
 
+private func hex(_ v: UInt32) -> Color {
+    Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+}
+
 /// Fenetre de statistiques : lit l'historique CSV (Shared/StatsLog.swift) et trace des graphiques.
 struct StatsView: View {
     enum Period: String, CaseIterable, Identifiable {
@@ -26,29 +30,35 @@ struct StatsView: View {
 
     @State private var period: Period = .day
     @State private var samples: [Sample] = []
+    @State private var selected: Date?
     private let refresh = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     /// Au-dela de cet ecart entre deux releves, on considere que l'app etait fermee.
     private static let maxGap: TimeInterval = 15 * 60
+    /// Ecart a partir duquel une courbe est coupee (l'historique importe est au pas de 30 min).
+    private static let lineGap: TimeInterval = 45 * 60
+
+    private static let neon: [Color] = [hex(0x00E5FF), hex(0xFF3DAE), hex(0xB6FF3B), hex(0xFFB020), hex(0x9B6BFF)]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            Divider()
-            if samples.isEmpty {
-                empty
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 26) {
-                        temperatureChart
-                        modesChart
-                        heatingChart
+        ZStack {
+            background
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                    if samples.isEmpty {
+                        empty
+                    } else {
+                        kpis
+                        temperatureCard
+                        modesCard
+                        heatingCard
                     }
-                    .padding(20)
                 }
+                .padding(26)
             }
         }
-        .frame(minWidth: 720, minHeight: 560)
+        .frame(minWidth: 820, minHeight: 640)
         .preferredColorScheme(.dark)
         .onAppear { AppMode.standalone(true); reload() }
         .onDisappear { AppMode.standalone(false) }
@@ -60,32 +70,77 @@ struct StatsView: View {
         samples = StatsLog.load(since: Date().addingTimeInterval(-period.interval))
     }
 
+    // MARK: Decor
+
+    private var background: some View {
+        ZStack {
+            Theme.background
+            Circle().fill(hex(0x1E3CFF).opacity(0.32)).frame(width: 520).blur(radius: 130).offset(x: -300, y: -260)
+            Circle().fill(hex(0xFF2E93).opacity(0.20)).frame(width: 460).blur(radius: 130).offset(x: 340, y: 40)
+            Circle().fill(hex(0x00E5FF).opacity(0.14)).frame(width: 420).blur(radius: 120).offset(x: -120, y: 420)
+        }
+        .ignoresSafeArea()
+    }
+
+    private func card<Content: View>(_ title: String, _ subtitle: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.system(size: 17, weight: .bold, design: .rounded))
+            Text(subtitle).font(.system(size: 11, design: .rounded)).foregroundStyle(.white.opacity(0.5))
+            content().padding(.top, 10)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(LinearGradient(colors: [.white.opacity(0.09), .white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0.04), .white.opacity(0.12)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+        )
+    }
+
     // MARK: En-tete
 
     private var header: some View {
-        HStack {
-            Picker("Période", selection: $period) {
-                ForEach(Period.allCases) { Text($0.rawValue).tag($0) }
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Statistiques")
+                    .font(.system(size: 30, weight: .heavy, design: .rounded))
+                    .foregroundStyle(LinearGradient(colors: [.white, hex(0x00E5FF), hex(0xFF3DAE)], startPoint: .leading, endPoint: .trailing))
+                Text("\(samples.count) relevés · \(rooms.count) pièces")
+                    .font(.system(size: 12, design: .rounded)).foregroundStyle(.white.opacity(0.5))
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 320)
             Spacer()
-            Text("\(samples.count) relevés").font(.caption).foregroundStyle(.secondary)
-            Button("Afficher le CSV") { NSWorkspace.shared.activateFileViewerSelecting([StatsLog.fileURL]) }
+            HStack(spacing: 6) {
+                ForEach(Period.allCases) { p in
+                    Button { period = p } label: {
+                        Text(p.rawValue)
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(Capsule().fill(period == p ? Color.white.opacity(0.95) : Color.white.opacity(0.09)))
+                            .foregroundStyle(period == p ? Color.black : Color.white.opacity(0.75))
+                    }.buttonStyle(.plain)
+                }
+            }
+            Button { NSWorkspace.shared.activateFileViewerSelecting([StatsLog.fileURL]) } label: {
+                Image(systemName: "tablecells").font(.system(size: 12, weight: .semibold))
+                    .padding(8).background(Circle().fill(Color.white.opacity(0.09)))
+            }
+            .buttonStyle(.plain).help("Afficher le CSV")
         }
-        .padding(12)
     }
 
     private var empty: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "chart.xyaxis.line").font(.system(size: 34)).foregroundStyle(.secondary)
-            Text("Pas encore de données sur cette période").font(.headline)
+        VStack(spacing: 10) {
+            Image(systemName: "chart.xyaxis.line").font(.system(size: 40)).foregroundStyle(hex(0x00E5FF))
+            Text("Pas encore de données sur cette période").font(.system(size: 17, weight: .bold, design: .rounded))
             Text("Chaque actualisation ajoute un relevé (au plus toutes les 5 min). Laisse l'app tourner.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.system(size: 12, design: .rounded)).foregroundStyle(.white.opacity(0.5))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity).padding(.top, 120)
     }
 
-    // MARK: Temperatures
+    // MARK: Donnees communes
 
     private var rooms: [String] {
         var seen: [String] = []
@@ -93,43 +148,192 @@ struct StatsView: View {
         return seen
     }
 
+    private func roomColor(_ room: String) -> Color {
+        Self.neon[(rooms.firstIndex(of: room) ?? 0) % Self.neon.count]
+    }
+
     private var domain: ClosedRange<Date> { Date().addingTimeInterval(-period.interval)...Date() }
 
-    private var temperatureChart: some View {
-        section("Températures", "Trait plein : mesurée · pointillé : consigne · gris : extérieur") {
-            Chart {
-                ForEach(samples) { s in
-                    if let t = s.measured {
-                        LineMark(x: .value("Heure", s.date), y: .value("°C", t), series: .value("Série", "m-" + s.room))
-                            .foregroundStyle(by: .value("Pièce", s.room))
+    private var xFormat: Date.FormatStyle {
+        (period == .hour || period == .day) ? .dateTime.hour().minute() : .dateTime.weekday(.abbreviated).day()
+    }
+
+    private func rows(_ room: String) -> [Sample] { samples.filter { $0.room == room } }
+
+    // MARK: KPI
+
+    private var kpis: some View {
+        HStack(spacing: 12) {
+            ForEach(rooms, id: \.self) { room in
+                let r = rows(room)
+                let temps = r.compactMap(\.measured)
+                let last = r.last?.measured
+                let c = last.map { Theme.color(for: $0) } ?? .white
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Circle().fill(roomColor(room)).frame(width: 7, height: 7).shadow(color: roomColor(room), radius: 4)
+                        Text(room).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                    }
+                    Text(last.map { String(format: "%.1f°", $0) } ?? "–")
+                        .font(.system(size: 34, weight: .heavy, design: .rounded))
+                        .foregroundStyle(c).shadow(color: c.opacity(0.55), radius: 10)
+                    if let lo = temps.min(), let hi = temps.max() {
+                        Text(String(format: "↓ %.1f°   ↑ %.1f°", lo, hi))
+                            .font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(.white.opacity(0.55))
                     }
                 }
-                ForEach(samples) { s in
-                    if let t = s.setpoint {
-                        LineMark(x: .value("Heure", s.date), y: .value("°C", t), series: .value("Série", "c-" + s.room))
-                            .foregroundStyle(by: .value("Pièce", s.room))
-                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                            .opacity(0.7)
-                    }
-                }
-                ForEach(outdoorSamples) { s in
-                    if let t = s.outdoor {
-                        LineMark(x: .value("Heure", s.date), y: .value("°C", t), series: .value("Série", "ext"))
-                            .foregroundStyle(.gray)
-                            .lineStyle(StrokeStyle(lineWidth: 1))
-                    }
-                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.06))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(c.opacity(0.35), lineWidth: 1)))
             }
-            .chartXScale(domain: domain)
-            .chartYAxisLabel("°C")
-            .frame(height: 230)
+            if let o = samples.last(where: { $0.outdoor != nil })?.outdoor {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Extérieur", systemImage: "thermometer.sun")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.75))
+                    Text(String(format: "%.1f°", o))
+                        .font(.system(size: 34, weight: .heavy, design: .rounded)).foregroundStyle(.white.opacity(0.9))
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.06))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.2), lineWidth: 1)))
+            }
         }
     }
 
-    /// Un seul releve par instant pour la courbe exterieure (sinon une ligne par piece).
-    private var outdoorSamples: [Sample] {
+    // MARK: Temperatures
+
+    private struct Pt: Identifiable {
+        let id = UUID()
+        let date: Date
+        let room: String
+        let value: Double
+        let series: String
+    }
+
+    /// Points d'une serie, avec un identifiant de morceau qui change apres un trou (la courbe est alors coupee).
+    private func points(_ value: (Sample) -> Double?, prefix: String) -> [Pt] {
+        var out: [Pt] = []
+        for room in rooms {
+            var chunk = 0
+            var prev: Date?
+            for s in rows(room) {
+                guard let v = value(s) else { continue }
+                if let p = prev, s.date.timeIntervalSince(p) > Self.lineGap { chunk += 1 }
+                prev = s.date
+                out.append(Pt(date: s.date, room: room, value: v, series: "\(prefix)-\(room)-\(chunk)"))
+            }
+        }
+        return out
+    }
+
+    private var outdoorPoints: [Pt] {
+        var out: [Pt] = []
         var seen = Set<Date>()
-        return samples.filter { seen.insert($0.date).inserted }
+        var chunk = 0
+        var prev: Date?
+        for s in samples where s.outdoor != nil && seen.insert(s.date).inserted {
+            if let p = prev, s.date.timeIntervalSince(p) > Self.lineGap { chunk += 1 }
+            prev = s.date
+            out.append(Pt(date: s.date, room: "Extérieur", value: s.outdoor!, series: "ext-\(chunk)"))
+        }
+        return out
+    }
+
+    private func nearest(_ room: String, to date: Date) -> Sample? {
+        rows(room).min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
+            .flatMap { abs($0.date.timeIntervalSince(date)) < 3600 ? $0 : nil }
+    }
+
+    private var temperatureCard: some View {
+        let measured = points(\.measured, prefix: "m")
+        let setpoints = points(\.setpoint, prefix: "c")
+        let outdoor = outdoorPoints
+        let allTemps = measured.map(\.value) + setpoints.map(\.value)
+        let lo = max((allTemps.min() ?? 10) - 1, 0), hi = (allTemps.max() ?? 25) + 1
+        return card("Températures", "Courbe pleine : mesurée · pointillé : consigne · blanc : extérieur · survole pour le détail") {
+            Chart {
+                ForEach(measured) { p in
+                    AreaMark(x: .value("Heure", p.date), yStart: .value("min", lo), yEnd: .value("°C", p.value), series: .value("s", "a" + p.series))
+                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(LinearGradient(colors: [roomColor(p.room).opacity(0.22), .clear], startPoint: .top, endPoint: .bottom))
+                }
+                ForEach(setpoints) { p in
+                    LineMark(x: .value("Heure", p.date), y: .value("°C", p.value), series: .value("s", p.series))
+                        .interpolationMethod(.stepEnd)
+                        .foregroundStyle(roomColor(p.room).opacity(0.55))
+                        .lineStyle(StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
+                }
+                ForEach(outdoor) { p in
+                    LineMark(x: .value("Heure", p.date), y: .value("°C", p.value), series: .value("s", p.series))
+                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(.white.opacity(0.6))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [1, 4]))
+                }
+                ForEach(measured) { p in
+                    LineMark(x: .value("Heure", p.date), y: .value("°C", p.value), series: .value("s", p.series))
+                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(roomColor(p.room))
+                        .lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
+                        .shadow(color: roomColor(p.room).opacity(0.8), radius: 6)
+                }
+                if let sel = selected {
+                    RuleMark(x: .value("Sélection", sel))
+                        .foregroundStyle(.white.opacity(0.35))
+                        .lineStyle(StrokeStyle(lineWidth: 1))
+                        .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                            tooltip(sel)
+                        }
+                }
+            }
+            .chartXScale(domain: domain)
+            .chartYScale(domain: lo...hi)
+            .chartXSelection(value: $selected)
+            .chartForegroundStyleScale(domain: rooms, range: rooms.map(roomColor))
+            .chartLegend(position: .top, alignment: .leading, spacing: 10)
+            .chartXAxis { axisX }
+            .chartYAxis { axisY("°") }
+            .frame(height: 280)
+        }
+    }
+
+    private func tooltip(_ date: Date) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(date.formatted(.dateTime.weekday(.abbreviated).day().hour().minute()))
+                .font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.6))
+            ForEach(rooms, id: \.self) { room in
+                if let s = nearest(room, to: date), let t = s.measured {
+                    HStack(spacing: 5) {
+                        Circle().fill(roomColor(room)).frame(width: 6, height: 6)
+                        Text(String(format: "%@  %.1f°", room, t))
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        if let sp = s.setpoint {
+                            Text(String(format: "→ %.1f°", sp)).font(.system(size: 10, design: .rounded)).foregroundStyle(.white.opacity(0.5))
+                        }
+                    }
+                }
+            }
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.ultraThinMaterial))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.18), lineWidth: 1))
+    }
+
+    private var axisX: some AxisContent {
+        AxisMarks(values: .automatic(desiredCount: 6)) { _ in
+            AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.white.opacity(0.06))
+            AxisValueLabel(format: xFormat).foregroundStyle(.white.opacity(0.5))
+        }
+    }
+
+    private func axisY(_ suffix: String) -> some AxisContent {
+        AxisMarks(position: .leading) { v in
+            AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.white.opacity(0.08))
+            AxisValueLabel {
+                if let d = v.as(Double.self) { Text("\(Int(d))\(suffix)").foregroundStyle(.white.opacity(0.5)) }
+            }
+        }
     }
 
     // MARK: Modes
@@ -156,13 +360,32 @@ struct StatsView: View {
         }
     }
 
+    private func modeColor(_ label: String) -> Color {
+        switch label.lowercased() {
+        case "comfort", "confort": return hex(0xFF8A00)
+        case "nuit": return hex(0x5B6CFF)
+        case "absent": return hex(0x6F7C93)
+        case "eco": return hex(0x30E070)
+        case "manuel": return hex(0xFF3DAE)
+        case "hors-gel": return hex(0x00C8FF)
+        case "éteint": return hex(0x444B5C)
+        case "inconnu": return .white.opacity(0.14)
+        case "planning": return hex(0x9B6BFF)
+        default:
+            let i = abs(label.hashValue) % Self.neon.count
+            return Self.neon[i]
+        }
+    }
+
     private var segments: [Segment] {
         var out: [Segment] = []
         for room in rooms {
-            let rows = samples.filter { $0.room == room }
-            for (i, s) in rows.enumerated() {
-                let next = i + 1 < rows.count ? rows[i + 1].date : Date()
-                let end = min(next, s.date.addingTimeInterval(Self.maxGap))
+            let r = rows(room)
+            for (i, s) in r.enumerated() {
+                let next = i + 1 < r.count ? r[i + 1].date : Date()
+                // historique importe : un point = 30 min ; releves de l'app : on coupe apres 15 min
+                let span = s.roomMode.isEmpty ? 1800 : Self.maxGap
+                let end = min(next, s.date.addingTimeInterval(span))
                 let l = label(s)
                 if let last = out.last, last.room == room, last.label == l, last.end >= s.date.addingTimeInterval(-1) {
                     out[out.count - 1] = Segment(room: room, start: last.start, end: end, label: l)
@@ -174,15 +397,23 @@ struct StatsView: View {
         return out
     }
 
-    private var modesChart: some View {
-        section("Modes", "Zone du planning, réglage manuel, absent ou hors-gel, pièce par pièce") {
-            Chart(segments) { seg in
+    private var modesCard: some View {
+        let segs = segments
+        var labels: [String] = []
+        for s in segs where !labels.contains(s.label) { labels.append(s.label) }
+        return card("Modes", "Zone du planning, réglage manuel, absent ou hors-gel, pièce par pièce") {
+            Chart(segs) { seg in
                 BarMark(xStart: .value("Début", seg.start), xEnd: .value("Fin", seg.end),
-                        y: .value("Pièce", seg.room), height: .fixed(22))
+                        y: .value("Pièce", seg.room), height: .fixed(24))
                     .foregroundStyle(by: .value("Mode", seg.label))
+                    .cornerRadius(7)
             }
             .chartXScale(domain: domain)
-            .frame(height: CGFloat(max(rooms.count, 1)) * 38 + 50)
+            .chartForegroundStyleScale(domain: labels, range: labels.map(modeColor))
+            .chartLegend(position: .top, alignment: .leading, spacing: 10)
+            .chartXAxis { axisX }
+            .chartYAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(.white.opacity(0.7)) } }
+            .frame(height: CGFloat(max(rooms.count, 1)) * 40 + 60)
         }
     }
 
@@ -201,10 +432,11 @@ struct StatsView: View {
         var acc: [String: Double] = [:]   // "jour|piece" -> secondes
         var days: [String: Date] = [:]
         for room in rooms {
-            let rows = samples.filter { $0.room == room }
-            for (i, s) in rows.enumerated() where s.heating {
-                let next = i + 1 < rows.count ? rows[i + 1].date : Date()
-                let secs = min(next.timeIntervalSince(s.date), Self.maxGap)
+            let r = rows(room)
+            for (i, s) in r.enumerated() where s.heating {
+                let next = i + 1 < r.count ? r[i + 1].date : Date()
+                let span = s.roomMode.isEmpty ? 1800 : Self.maxGap
+                let secs = min(next.timeIntervalSince(s.date), span)
                 let day = cal.startOfDay(for: s.date)
                 let key = "\(day.timeIntervalSince1970)|\(room)"
                 acc[key, default: 0] += secs
@@ -218,24 +450,29 @@ struct StatsView: View {
         .sorted { $0.day < $1.day }
     }
 
-    private var heatingChart: some View {
-        section("Temps de chauffe", "Estimé : consigne > mesure + 0,2 °C (l'API ne donne pas la consommation)") {
-            Chart(heatByDay) { h in
-                BarMark(x: .value("Jour", h.day, unit: .day), y: .value("Heures", h.hours))
-                    .foregroundStyle(by: .value("Pièce", h.room))
+    private var heatingCard: some View {
+        let data = heatByDay
+        return card("Temps de chauffe", "Estimé : consigne > mesure + 0,2 °C (l'API ne donne pas la consommation)") {
+            if data.isEmpty {
+                Text("Aucune chauffe sur cette période 🧊")
+                    .font(.system(size: 13, design: .rounded)).foregroundStyle(.white.opacity(0.5))
+                    .frame(maxWidth: .infinity, minHeight: 120)
+            } else {
+                Chart(data) { h in
+                    BarMark(x: .value("Jour", h.day, unit: .day), y: .value("Heures", h.hours))
+                        .foregroundStyle(by: .value("Pièce", h.room))
+                        .cornerRadius(6)
+                }
+                .chartForegroundStyleScale(domain: rooms, range: rooms.map(roomColor))
+                .chartLegend(position: .top, alignment: .leading, spacing: 10)
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .day)) { _ in
+                        AxisValueLabel(format: .dateTime.weekday(.abbreviated).day()).foregroundStyle(.white.opacity(0.5))
+                    }
+                }
+                .chartYAxis { axisY("h") }
+                .frame(height: 200)
             }
-            .chartYAxisLabel("heures")
-            .frame(height: 200)
-        }
-    }
-
-    // MARK: Utilitaire
-
-    private func section<Content: View>(_ title: String, _ subtitle: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.headline)
-            Text(subtitle).font(.caption).foregroundStyle(.secondary)
-            content().padding(.top, 6)
         }
     }
 }

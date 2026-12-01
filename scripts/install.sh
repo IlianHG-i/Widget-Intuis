@@ -19,6 +19,22 @@ pluginkit -a "$APP/Contents/PlugIns/IntuisWidget.appex"
 # IMPORTANT : ne rien tuer ici. macOS lit la liste des widgets en lancant l'extension ; la tuer l'empeche de finir.
 open "$APP"
 
+# Le widget WidgetKit est-il pose sur le bureau ? Sinon il n'y a rien a recharger : on l'indique et on s'arrete la.
+PLACED=$(python3 -I - <<'PY'
+import plistlib, os
+P = os.path.expanduser("~/Library/Containers/com.apple.notificationcenterui/Data/Library/Preferences/com.apple.notificationcenterui.plist")
+try:
+    w = plistlib.load(open(P, "rb"))["widgets"]["instances"]
+    print("yes" if any(b"IntuisMediumWidget" in plistlib.loads(b)["widget"] for b in w) else "no")
+except Exception:
+    print("unknown")
+PY
+)
+if [ "$PLACED" = "no" ]; then
+  echo "App et widget installes. Aucun widget Intuis n'est pose sur le bureau : ajoute-le (clic droit sur le fond > Modifier les widgets > Intuis)."
+  exit 0
+fi
+
 # Verification : on attend un rechargement REUSSI du widget (lu dans les logs de macOS).
 # Si ca ne passe pas (ancien processus / service bloque), on relance le processus du widget, puis chronod en dernier recours.
 START=$(date "+%Y-%m-%d %H:%M:%S")

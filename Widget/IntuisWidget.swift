@@ -28,7 +28,7 @@ struct Provider: TimelineProvider {
 
 struct IntuisWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "IntuisWidget", provider: Provider()) { entry in
+        StaticConfiguration(kind: "IntuisMediumWidget", provider: Provider()) { entry in
             IntuisWidgetView(entry: entry)
                 .containerBackground(for: .widget) { Theme.background }
         }

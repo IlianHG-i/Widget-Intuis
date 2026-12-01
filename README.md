@@ -1,136 +1,138 @@
-# Widget Intuis
+# Intuis Widget
 
-Pilote tes radiateurs **Intuis Connect** (ex Muller Intuitiv) directement depuis le bureau de ton Mac : température de chaque pièce, réglage de la consigne, planning de la semaine et modes, sans ouvrir l'application mobile.
+**English** | [Français](README.fr.md)
 
-> Projet personnel et **non officiel**. Il n'est affilié ni à Intuis, ni à Muller, ni à Netatmo. Il s'utilise avec **ton propre compte** Intuis Connect.
+Control your **Intuis Connect** radiators (formerly Muller Intuitiv) straight from your Mac desktop: temperature of each room, setpoint adjustment, weekly schedule and modes, without opening the mobile app.
 
-## Ce que ça fait
+> Personal, **unofficial** project. It is not affiliated with Intuis, Muller or Netatmo. It is meant to be used with **your own** Intuis Connect account.
 
-Deux onglets, en haut du widget :
+## What it does
 
-**Actuellement**
-- Un curseur vertical par pièce, du bleu (froid, en bas) au rouge (chaud, en haut), en verre translucide.
-- Température mesurée en grand, consigne en couleur, indicateur de chauffe et de fenêtre ouverte.
-- Un petit repère blanc sur le curseur indique la température mesurée.
-- Les valeurs sont arrondies au 0,5 °C, de 10 °C à 25 °C.
-- Bouton **Reset** : enlève toutes les valeurs mises à la main, les pièces repartent sur le planning.
-- Température extérieure et bouton d'actualisation.
+Two tabs at the top of the widget (the interface itself is in French):
 
-**Planning**
-- Ton planning de la semaine : une barre de 24 h par jour (lundi en haut), colorée par zone (Nuit, Comfort, Absent…), avec un trait blanc pour l'heure actuelle.
-- Légende des zones présentes dans le planning. Un clic applique la zone à toutes les pièces.
-- Modes : **Planning**, **Weekend** et **Hors-gel**.
-- **Weekend** : coupe le chauffage pour les week-ends où tu n'es pas là, puis le remet comme avant (voir plus bas).
+**Now** (*Actuellement*)
+- One vertical slider per room, from blue (cold, bottom) to red (hot, top), in translucent glass.
+- Measured temperature in large type, setpoint in color, heating and open-window indicators.
+- A small white mark on the slider shows the measured temperature.
+- Values are rounded to 0.5 °C, from 10 °C to 25 °C.
+- **Reset** button: clears every manually set value, rooms go back to the schedule.
+- Outdoor temperature and a refresh button.
 
-## Deux façons de l'afficher
+**Schedule** (*Planning*)
+- Your weekly schedule: one 24-hour bar per day (Monday on top), colored by zone (Night, Comfort, Away… shown in French: *Nuit*, *Comfort*, *Absent*), with a white line for the current time.
+- Legend of the zones used in the schedule. One click applies a zone to all rooms.
+- Modes: **Schedule** (*Planning*), **Weekend** and **Frost protection** (*Hors-gel*).
+- **Weekend**: turns the heating off for the weekends you are away, then restores it as it was (see below).
 
-| | Panneau bureau | Widget macOS |
+## Two ways to display it
+
+| | Desktop panel | macOS widget |
 |---|---|---|
-| Nature | fenêtre sans cadre posée sur le fond d'écran, lancée par l'app (icône dans la barre des menus) | vrai widget WidgetKit, dans la galerie des widgets |
-| Réglage de la température | **on glisse le curseur** | on clique à la hauteur voulue |
-| Mise à jour | instantanée | gérée par macOS (quelques minutes) |
-| Contenu | identique | identique |
+| What it is | borderless window on the wallpaper, launched by the app (menu bar icon) | real WidgetKit widget, in the widget gallery |
+| Setting the temperature | **drag the slider** | click at the desired height |
+| Updates | instant | handled by macOS (a few minutes) |
+| Content | identical | identical |
 
-Pourquoi deux versions ? macOS n'autorise dans un widget que des clics, pas de glissement. Le panneau bureau contourne cette limite en affichant la même vue dans une fenêtre normale, au niveau du fond d'écran.
+Why two versions? macOS only allows clicks in a widget, not dragging. The desktop panel works around this limit by showing the same view in a regular window, at wallpaper level.
 
-Le panneau a une **épingle** en haut à droite : verrouillée (par défaut), glisser un curseur ne déplace jamais le panneau ; déverrouillée, on le déplace en le tirant par le fond.
+The panel has a **pin** at its top right: locked (default), dragging a slider never moves the panel; unlocked, you can move it by dragging its background.
 
-L'icône thermomètre de la barre des menus permet d'afficher ou masquer le panneau, de le placer au-dessus des fenêtres, de verrouiller sa position, de choisir la palette de couleurs (Vif, Néon, Blanc chaud, Sunset), d'actualiser les données et de lancer l'application au démarrage.
+The thermometer icon in the menu bar lets you show or hide the panel, keep it above other windows, lock its position, pick the color palette (*Vif*, *Néon*, *Blanc chaud*, *Sunset*), refresh the data and launch the app at login.
 
 ## Installation
 
-Prérequis : macOS 14 ou plus, Xcode, [Homebrew](https://brew.sh) et un compte Intuis Connect.
+Requirements: macOS 14 or later, Xcode, [Homebrew](https://brew.sh) and an Intuis Connect account.
 
 ```bash
 brew install xcodegen
 git clone https://github.com/IlianHG-i/Widget-Intuis.git
 cd Widget-Intuis
-cp .env.example .env      # puis remplis .env (voir ci-dessous)
+cp .env.example .env      # then fill in .env (see below)
 ./scripts/install.sh
 ```
 
-`install.sh` compile l'application, l'installe dans `~/Applications`, l'enregistre auprès de macOS et vérifie que le widget se recharge.
+`install.sh` builds the app, installs it in `~/Applications`, registers it with macOS and checks that the widget reloads.
 
-Ensuite :
-1. L'icône thermomètre apparaît dans la barre des menus : le panneau s'affiche sur le bureau.
-2. Pour le vrai widget : clic droit sur le fond d'écran, **Modifier les widgets**, cherche **Intuis**, ajoute le format moyen.
+Then:
+1. The thermometer icon appears in the menu bar: the panel is shown on the desktop.
+2. For the real widget: right-click the wallpaper, **Edit Widgets**, search for **Intuis**, add the medium size.
 
 ### Configuration (`.env`)
 
-| Variable | Rôle |
+| Variable | Purpose |
 |---|---|
-| `INTUIS_USERNAME` | email de ton compte Intuis Connect |
-| `INTUIS_PASSWORD` | mot de passe du compte |
-| `INTUIS_CLIENT_ID` | identifiant client de l'application officielle Intuis Connect |
-| `INTUIS_CLIENT_SECRET` | secret client de l'application officielle |
+| `INTUIS_USERNAME` | email of your Intuis Connect account |
+| `INTUIS_PASSWORD` | account password |
+| `INTUIS_CLIENT_ID` | client id of the official Intuis Connect app |
+| `INTUIS_CLIENT_SECRET` | client secret of the official app |
 | `INTUIS_BASE_URL` | `https://app.muller-intuitiv.net` |
 | `INTUIS_SCOPE` | `read_muller write_muller` |
 
-Le client id et le secret sont ceux de l'application mobile officielle : ils ne sont pas fournis dans ce dépôt. Les intégrations communautaires (par exemple pour Home Assistant) expliquent comment les retrouver.
+The client id and secret are those of the official mobile app: they are not provided in this repository. Community integrations (for example for Home Assistant) explain how to find them.
 
-> ⚠️ **Sécurité.** Tes identifiants sont lus dans `.env` **au moment de la compilation** et intégrés à l'application (fichier `Shared/Config.generated.swift`, ignoré par git). Ne partage **jamais** l'application compilée, et ne commite jamais `.env`.
+> ⚠️ **Security.** Your credentials are read from `.env` **at build time** and embedded in the app (file `Shared/Config.generated.swift`, ignored by git). **Never** share the built app, and never commit `.env`.
 
-## Le mode Weekend
+## Weekend mode
 
-Le bouton **Weekend** a trois états, à chaque clic :
+The **Weekend** button has three states, one per click:
 
-1. **Samedi soir** : plus de chauffage du samedi 19h30 au dimanche 19h30.
-2. **Vendredi soir aussi** : plus de chauffage dès le vendredi 19h30, jusqu'au dimanche 19h30.
-3. **Retour** au planning d'origine.
+1. **Saturday evening**: no heating from Saturday 7:30 pm to Sunday 7:30 pm.
+2. **Friday evening too**: no heating from Friday 7:30 pm to Sunday 7:30 pm.
+3. **Back** to the original schedule.
 
-Il **modifie ton vrai planning Intuis** (il remplace les plages de la fenêtre par la zone « Absent »), puis remet exactement les plages d'origine au troisième clic. Pour que ce soit sûr :
-- les plages d'origine sont sauvegardées avant toute modification ;
-- après chaque écriture, l'application relit le planning et annule si le résultat ne correspond pas ;
-- si la sauvegarde manque, la restauration reprend les plages du vendredi.
+It **edits your real Intuis schedule** (it replaces the time slots in that window with the "Away" zone, *Absent*), then restores the exact original slots on the third click. To keep this safe:
+- the original slots are saved before any change;
+- after every write, the app reads the schedule back and cancels if the result does not match;
+- if the backup is missing, the restore falls back to the Friday slots.
 
-Si tu modifies ton planning dans l'application Intuis pendant qu'un week-end est coupé, seules les plages de la fenêtre sont restaurées ; le reste de ton planning est conservé.
+If you edit your schedule in the Intuis app while a weekend is switched off, only the slots in that window are restored; the rest of your schedule is kept.
 
-## Comment ça marche
+## How it works
 
-L'application parle à l'API cloud d'Intuis (famille Netatmo Energy), avec le compte de l'utilisateur :
+The app talks to the Intuis cloud API (Netatmo Energy family) with the user's own account:
 
-- connexion : `POST /oauth2/token` (OAuth2, mot de passe) ;
-- lecture : `/api/homesdata` (structure, planning) et `/api/homestatus` (température, consigne) ;
-- consignes et retour au planning : `/api/setstate` ;
-- mode global : `/api/setthermmode` ;
-- planning de la semaine : `/api/synchomeschedule`.
+- login: `POST /oauth2/token` (OAuth2, password grant);
+- reading: `/api/homesdata` (structure, schedule) and `/api/homestatus` (temperature, setpoint);
+- setpoints and back to schedule: `/api/setstate`;
+- global mode: `/api/setthermmode`;
+- weekly schedule: `/api/synchomeschedule`.
 
-La consommation électrique n'est **pas** accessible avec cette API (les mesures d'énergie sont refusées ou vides).
+Electricity consumption is **not** available through this API (energy measurements are refused or empty).
 
-## Limites connues
+## Known limitations
 
-- Pas de vrai glissement dans le widget macOS (limite de WidgetKit) : il faut cliquer. Le panneau bureau, lui, se glisse.
-- L'application n'est signée qu'en local (signature « ad hoc », sans compte développeur) : pas de partage de données entre l'app et le widget, d'où les identifiants compilés dans le binaire.
-- Une seule maison, le planning de chauffage sélectionné, plage de réglage de 10 à 25 °C.
-- Le widget ne se met à jour que selon le rythme décidé par macOS.
+- No real dragging in the macOS widget (a WidgetKit limit): you have to click. The desktop panel does support dragging.
+- The app is only signed locally (ad hoc signature, no developer account): no data sharing between the app and the widget, hence the credentials built into the binary.
+- A single home, the selected heating schedule, adjustment range from 10 to 25 °C.
+- The widget only refreshes at the pace decided by macOS.
 
-## Développement
+## Development
 
 ```
-App/        application (barre des menus, panneau bureau avec curseurs glissables)
-Widget/     extension WidgetKit et vues SwiftUI partagées (curseurs, planning, thème)
-Shared/     client API, modèles, actions, mode Weekend, stockage local
+App/        application (menu bar, desktop panel with draggable sliders)
+Widget/     WidgetKit extension and shared SwiftUI views (sliders, schedule, theme)
+Shared/     API client, models, actions, Weekend mode, local storage
 scripts/    build.sh, dev.sh, install.sh, gen_config.py, probe.py
-project.yml description du projet Xcode (XcodeGen)
+project.yml Xcode project description (XcodeGen)
 ```
 
-| Commande | Effet |
+| Command | Effect |
 |---|---|
-| `./scripts/dev.sh` | compile et relance **seulement l'app** (le panneau) : boucle de développement rapide |
-| `./scripts/install.sh` | compile, installe et met à jour le widget macOS |
-| `python3 scripts/probe.py` | teste la connexion et affiche les pièces, sans rien modifier |
+| `./scripts/dev.sh` | builds and relaunches **only the app** (the panel): fast development loop |
+| `./scripts/install.sh` | builds, installs and updates the macOS widget |
+| `python3 scripts/probe.py` | tests the connection and lists the rooms, without changing anything |
 
-Règles à respecter pour mettre à jour le widget macOS sans le casser :
-- ne pas changer le `kind` (`IntuisMediumWidget`) ni les tailles prises en charge sans nécessité : macOS garde des instances fantômes qui font échouer les rechargements ;
-- chaque compilation reçoit un numéro de version unique, sinon macOS garde l'ancienne description du widget ;
-- ne pas redémarrer le service des widgets juste après l'installation : `install.sh` vérifie dans les journaux de macOS que le rechargement a réussi, et ne relance des processus qu'en cas d'échec.
+Rules to follow to update the macOS widget without breaking it:
+- do not change the `kind` (`IntuisMediumWidget`) or the supported sizes unless necessary: macOS keeps ghost instances that make reloads fail;
+- every build gets a unique version number, otherwise macOS keeps the old widget description;
+- do not restart the widget service right after installing: `install.sh` checks in the macOS logs that the reload succeeded, and only restarts processes on failure.
 
-Branches : `feat/…`, `fix/…`, `chore/…`, `docs/…` ; commits courts, au format [Conventional Commits](https://www.conventionalcommits.org/fr/).
+Branches: `feat/…`, `fix/…`, `chore/…`, `docs/…`; short commits in [Conventional Commits](https://www.conventionalcommits.org/) format.
 
-## Crédits
+## Credits
 
-Le fonctionnement de l'API a été compris en lisant le code de l'intégration communautaire [jerome-gr/intuis](https://github.com/jerome-gr/intuis) pour Home Assistant, puis vérifié sur un compte réel. Aucun code n'en est repris.
+How the API works was understood by reading the code of the community integration [jerome-gr/intuis](https://github.com/jerome-gr/intuis) for Home Assistant, then verified on a real account. No code was reused from it.
 
-## Licence
+## License
 
-Aucune licence n'est définie pour l'instant : tous droits réservés.
+No license is defined for now: all rights reserved.

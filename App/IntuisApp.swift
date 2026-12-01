@@ -8,12 +8,14 @@ struct IntuisApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @AppStorage("showDesktop") private var showDesktop = true
     @AppStorage("floating") private var floating = false
+    @AppStorage("locked") private var locked = true
     @AppStorage("palette") private var palette = 1
 
     var body: some Scene {
         MenuBarExtra("Intuis", systemImage: "thermometer.medium") {
             Toggle("Afficher le panneau", isOn: $showDesktop)
             Toggle("Au-dessus des fenêtres", isOn: $floating)
+            Toggle("Verrouiller la position (ancre)", isOn: $locked)
             Picker("Palette", selection: $palette) {
                 ForEach(Theme.paletteNames.indices, id: \.self) { Text(Theme.paletteNames[$0]).tag($0) }
             }
@@ -49,14 +51,14 @@ final class DesktopController {
     private var observer: NSObjectProtocol?
 
     init() {
-        UserDefaults.standard.register(defaults: ["showDesktop": true, "floating": false, "palette": 1])
+        UserDefaults.standard.register(defaults: ["showDesktop": true, "floating": false, "locked": true, "palette": 1])
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 344, height: 164),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.contentView = FirstMouseHostingView(rootView: DesktopRoot())
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.isMovableByWindowBackground = true
+        panel.isMovableByWindowBackground = false
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
@@ -80,6 +82,8 @@ final class DesktopController {
         panel.level = d.bool(forKey: "floating")
             ? .floating
             : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        // Ancre : verrouille, glisser un curseur ne deplace jamais le panneau
+        panel.isMovableByWindowBackground = !d.bool(forKey: "locked")
         if d.bool(forKey: "showDesktop") { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
     }
 
@@ -93,6 +97,7 @@ final class DesktopController {
 /// Meme vue que le widget (344x164), en direct.
 struct DesktopRoot: View {
     @AppStorage("palette") private var palette = 1
+    @AppStorage("locked") private var locked = true
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
@@ -105,6 +110,18 @@ struct DesktopRoot: View {
                 .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .stroke(Color.white.opacity(0.12), lineWidth: 1))
+                .overlay(alignment: .topTrailing) {
+                    // Ancre : verrouille / deverrouille la position du panneau
+                    Button { locked.toggle() } label: {
+                        Image(systemName: locked ? "pin.fill" : "pin.slash")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.white.opacity(locked ? 0.45 : 0.95))
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 2).padding(.trailing, 12)
+                }
         }
         .preferredColorScheme(.dark)
     }

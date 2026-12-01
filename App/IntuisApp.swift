@@ -12,7 +12,7 @@ struct IntuisApp: App {
 /// Apercu interactif : exactement la vue du widget (344x164), mise a jour en direct.
 struct ContentView: View {
     @State private var loading = false
-    @AppStorage("palette") private var palette = 0
+    @AppStorage("palette") private var palette = 1
 
     var body: some View {
         VStack(spacing: 14) {

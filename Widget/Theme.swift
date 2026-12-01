@@ -11,7 +11,9 @@ enum Theme {
     ]
 
     static var paletteIndex: Int {
-        min(max(UserDefaults.standard.integer(forKey: "palette"), 0), palettes.count - 1)
+        // Neon (1) par defaut tant que rien n'est choisi
+        let v = (UserDefaults.standard.object(forKey: "palette") as? Int) ?? 1
+        return min(max(v, 0), palettes.count - 1)
     }
 
     private static func rgb(_ hex: UInt32) -> (Double, Double, Double) {

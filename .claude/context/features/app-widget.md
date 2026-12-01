@@ -46,3 +46,5 @@ Regles apprises a la dure :
 - homestatus/homesdata : aucune puissance. Seul le contrat est present (EDF Tarif Bleu HP/HC, 6 kVA, prix 0.2142 / 0.1589 EUR).
 => Pas de conso reelle via l'API ; options : estimer (wattage des radiateurs x temps de chauffe) ou analyser l'app officielle avec REA.
 - Dev rapide : ./scripts/dev.sh (app seule, sans attendre le widget du bureau).
+
+- Palette par defaut : Neon (index 1). Selecteur dans l'app (apercu) ; le widget du bureau utilise la palette par defaut (conteneurs separes, pas d'App Group).

@@ -188,8 +188,11 @@ actor IntuisClient {
         try await setState(homeId: homeId, ["rooms": roomIds.map { ["id": $0, "therm_setpoint_mode": "home"] }])
     }
 
-    /// Mode global : "schedule", "away", "hg".
+    /// Mode global : "schedule", "away", "hg" (endpoint dedie : setstate refuse ce champ sans "rooms").
     func setThermMode(homeId: String, mode: String) async throws {
-        try await setState(homeId: homeId, ["therm_mode": mode])
+        let r = try await send(path: "api/setthermmode", form: ["home_id": homeId, "mode": mode])
+        if let status = r["status"] as? String, status != "ok" {
+            throw IntuisError.badResponse("setthermmode: \(status)")
+        }
     }
 }

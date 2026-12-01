@@ -48,3 +48,7 @@ Regles apprises a la dure :
 - Dev rapide : ./scripts/dev.sh (app seule, sans attendre le widget du bureau).
 
 - Palette par defaut : Neon (index 1). Selecteur dans l'app (apercu) ; le widget du bureau utilise la palette par defaut (conteneurs separes, pas d'App Group).
+
+### Ecriture : verifie le 2026-12-01
+- `POST api/setstate` JSON {home:{id, rooms:[{id, therm_setpoint_mode, ...}]}} : OK (HTTP 200 status ok, teste en neutre sur une piece deja en planning).
+- `POST api/setthermmode` (form home_id, mode=schedule|away|hg) : OK. `setstate` avec therm_mode seul => 400 "rooms or modules are required".

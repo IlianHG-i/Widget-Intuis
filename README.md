@@ -135,4 +135,4 @@ How the API works was understood by reading the code of the community integratio
 
 ## License
 
-No license is defined for now: all rights reserved.
+[MIT](LICENSE). The software is provided as is, without warranty: it changes your heating settings and your Intuis schedule, use it at your own risk.

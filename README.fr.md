@@ -135,4 +135,4 @@ Le fonctionnement de l'API a été compris en lisant le code de l'intégration c
 
 ## Licence
 
-Aucune licence n'est définie pour l'instant : tous droits réservés.
+[MIT](LICENSE). Le logiciel est fourni tel quel, sans garantie : il modifie les réglages de ton chauffage et ton planning Intuis, utilise-le à tes risques.

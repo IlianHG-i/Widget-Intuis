@@ -10,8 +10,12 @@ enum Actions {
 
     static func refresh() async {
         do {
-            Store.shared.snapshot = try await IntuisClient.shared.fetchSnapshot()
+            let snap = try await IntuisClient.shared.fetchSnapshot()
+            Store.shared.snapshot = snap
             Store.shared.lastError = nil
+            #if APP_TARGET
+            StatsLog.record(snap)   // l'historique n'est tenu que par l'app (le widget a son propre conteneur)
+            #endif
         } catch {
             Store.shared.lastError = error.localizedDescription
         }

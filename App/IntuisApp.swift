@@ -10,8 +10,10 @@ struct IntuisApp: App {
     @AppStorage("floating") private var floating = false
     @AppStorage("locked") private var locked = true
     @AppStorage("palette") private var palette = 1
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
+        Window("Statistiques", id: "stats") { StatsView() }
         MenuBarExtra("Intuis", systemImage: "thermometer.medium") {
             Toggle("Afficher le panneau", isOn: $showDesktop)
             Toggle("Au-dessus des fenêtres", isOn: $floating)
@@ -20,6 +22,10 @@ struct IntuisApp: App {
                 ForEach(Theme.paletteNames.indices, id: \.self) { Text(Theme.paletteNames[$0]).tag($0) }
             }
             Divider()
+            Button("Statistiques…") {
+                NSApp.activate(ignoringOtherApps: true)
+                openWindow(id: "stats")
+            }
             Button("Actualiser") { Task { await Actions.refresh() } }
             Button("Replacer en haut à gauche") { delegate.controller?.resetPosition() }
             Toggle("Lancer au démarrage", isOn: Binding(

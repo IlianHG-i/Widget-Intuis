@@ -4,7 +4,7 @@ services:
     container_name: intuis-stats
     restart: unless-stopped
     env_file: .env
-    # Par defaut le port n'est PAS expose hors de la machine. Mettre BIND_ADDR a l'IP locale (ex. 192.168.1.30)
+    # Par defaut le port n'est PAS expose hors de la machine. Mettre BIND_ADDR a l'IP locale (ex. 192.168.x.y)
     # pour y acceder depuis le reseau de la maison ; ne jamais le passer derriere un reverse proxy public.
     ports:
       - "${BIND_ADDR:-127.0.0.1}:8787:8787"

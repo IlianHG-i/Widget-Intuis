@@ -1,5 +1,7 @@
 # Serveur de stats (facultatif)
 
+> **Il n'existe pas de serveur central.** Ce dossier est un modèle : chacun héberge **son propre** serveur, avec **ses** identifiants Intuis et **sa** clé d'API. L'app n'a aucune adresse de serveur par défaut : tu la saisis toi-même dans les réglages.
+
 Petit conteneur Docker (Python, sans dépendance) qui interroge Intuis en continu, garde l'historique dans SQLite et le sert à l'app. Il évite les trous quand le Mac est éteint.
 
 ## Installer

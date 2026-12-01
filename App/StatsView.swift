@@ -30,6 +30,11 @@ struct StatsView: View {
 
     @State private var period: Period = .day
     @State private var samples: [Sample] = []
+    @State private var source = "Local"
+    @State private var showServer = false
+    @State private var srvURL = ""
+    @State private var srvKey = ""
+    @State private var srvMsg = ""
     private let refresh = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     /// Au-dela de cet ecart entre deux releves, on considere que l'app etait fermee.
@@ -65,8 +70,57 @@ struct StatsView: View {
         .onReceive(refresh) { _ in reload() }
     }
 
+    /// Serveur de stats s'il est configure (repli sur le CSV local s'il est injoignable), sinon CSV local.
     private func reload() {
-        samples = StatsLog.load(since: Date().addingTimeInterval(-period.interval))
+        let since = Date().addingTimeInterval(-period.interval)
+        guard StatsRemote.isConfigured else {
+            samples = StatsLog.load(since: since); source = "Local"
+            return
+        }
+        Task {
+            do {
+                samples = try await StatsRemote.load(since: since)
+                source = "Serveur"
+            } catch {
+                samples = StatsLog.load(since: since)
+                source = "Local · serveur injoignable"
+            }
+        }
+    }
+
+    // MARK: Reglages du serveur
+
+    private var serverSettings: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Serveur de stats").font(.system(size: 14, weight: .bold, design: .rounded))
+            Text("Facultatif. L'adresse et la clé restent sur ce Mac (jamais dans le code).")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+            TextField("Adresse (ex. http://127.0.0.1:8787)", text: $srvURL).textFieldStyle(.roundedBorder)
+            SecureField("Clé d'API", text: $srvKey).textFieldStyle(.roundedBorder)
+            HStack {
+                Button("Enregistrer") {
+                    StatsRemote.baseURL = srvURL; StatsRemote.apiKey = srvKey
+                    srvMsg = "Enregistré"; reload()
+                }
+                Button("Tester") {
+                    StatsRemote.baseURL = srvURL; StatsRemote.apiKey = srvKey
+                    Task {
+                        do { try await StatsRemote.test(); srvMsg = "Connexion OK" }
+                        catch { srvMsg = error.localizedDescription }
+                    }
+                }
+                Button("Envoyer le CSV local") {
+                    StatsRemote.baseURL = srvURL; StatsRemote.apiKey = srvKey
+                    Task {
+                        do { let r = try await StatsRemote.uploadLocalCSV(); srvMsg = "\(r.added) lignes ajoutées sur \(r.read)"; reload() }
+                        catch { srvMsg = error.localizedDescription }
+                    }
+                }
+            }
+            if !srvMsg.isEmpty { Text(srvMsg).font(.system(size: 11)).foregroundStyle(.secondary) }
+        }
+        .padding(16).frame(width: 360)
+        .onAppear { srvURL = StatsRemote.baseURL; srvKey = StatsRemote.apiKey; srvMsg = "" }
     }
 
     // MARK: Decor
@@ -106,7 +160,7 @@ struct StatsView: View {
                 Text("Statistiques")
                     .font(.system(size: 30, weight: .heavy, design: .rounded))
                     .foregroundStyle(LinearGradient(colors: [.white, hex(0x00E5FF), hex(0xFF3DAE)], startPoint: .leading, endPoint: .trailing))
-                Text("\(samples.count) relevés · \(rooms.count) pièces")
+                Text("\(samples.count) relevés · \(rooms.count) pièces · \(source)")
                     .font(.system(size: 12, design: .rounded)).foregroundStyle(.white.opacity(0.5))
             }
             Spacer()
@@ -126,6 +180,12 @@ struct StatsView: View {
                     .padding(8).background(Circle().fill(Color.white.opacity(0.09)))
             }
             .buttonStyle(.plain).help("Afficher le CSV")
+            Button { showServer.toggle() } label: {
+                Image(systemName: "server.rack").font(.system(size: 12, weight: .semibold))
+                    .padding(8).background(Circle().fill(Color.white.opacity(0.09)))
+            }
+            .buttonStyle(.plain).help("Serveur de stats")
+            .popover(isPresented: $showServer) { serverSettings }
         }
     }
 

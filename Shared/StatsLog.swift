@@ -104,6 +104,11 @@ enum StatsLog {
     /// Releves depuis `since`, tries par date.
     static func load(since: Date) -> [Sample] {
         guard let text = try? String(contentsOf: fileURL, encoding: .utf8) else { return [] }
+        return samples(fromCSV: text, since: since)
+    }
+
+    /// Releves d'un texte CSV (fichier local ou reponse du serveur), depuis `since`, tries par date.
+    static func samples(fromCSV text: String, since: Date) -> [Sample] {
         let fmt = makeFormatter()
         var out: [Sample] = []
         for line in text.split(whereSeparator: \.isNewline).dropFirst() {

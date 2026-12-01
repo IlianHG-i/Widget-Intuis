@@ -12,8 +12,12 @@ LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.
 osascript -e 'tell application "Intuis" to quit' 2>/dev/null || true
 sleep 1
 rm -rf "$APP" && cp -R build/Build/Products/Release/Intuis.app "$APP"
+"$LSR" -u build/Build/Products/Release/Intuis.app 2>/dev/null || true   # evite un 2e enregistrement (version differente)
 "$LSR" -f "$APP"
 pluginkit -a "$APP/Contents/PlugIns/IntuisWidget.appex"
+# Le processus du widget encore vivant est de l'ancienne version : macOS refuserait d'enregistrer son rendu
+# ("Bundle version did not match"). On le tue (PAS chronod) pour que la nouvelle version soit lancee.
+killall IntuisWidget 2>/dev/null || true
 open "$APP"   # l'app recharge les timelines au lancement
 
 # Attend que chronod (service des widgets) ait relu les descripteurs de CETTE version

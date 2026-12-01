@@ -19,6 +19,7 @@ struct ContentView: View {
             TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
                 IntuisWidgetView(entry: IntuisEntry(date: ctx.date, snapshot: Store.shared.snapshot,
                                                     tab: Store.shared.tab, error: Store.shared.lastError))
+                    .id(palette)   // force le redessin complet quand la palette change
                     .padding(16)
                     .frame(width: 344, height: 164)
                     .background(Theme.background)

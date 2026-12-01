@@ -28,6 +28,12 @@ final class Store {
         set { d.set(newValue, forKey: "lastError") }
     }
 
+    /// Tant que cette date n'est pas passee, le widget affiche l'etat local (optimiste) sans relire le serveur.
+    var pendingUntil: Date {
+        get { Date(timeIntervalSince1970: d.double(forKey: "pendingUntil")) }
+        set { d.set(newValue.timeIntervalSince1970, forKey: "pendingUntil") }
+    }
+
     var tokenData: Data? {
         get { d.data(forKey: "token") }
         set { d.set(newValue, forKey: "token") }

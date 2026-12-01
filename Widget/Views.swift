@@ -93,9 +93,9 @@ struct RoomColumn: View {
     let room: Room
 
     var body: some View {
-        HStack(alignment: .top, spacing: 5) {
-            TempBar(room: room).frame(width: 17)
-            VStack(alignment: .leading, spacing: 1) {
+        HStack(alignment: .top, spacing: 6) {
+            GlassSlider(room: room).frame(width: 26)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(room.name)
                     .font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
                     .foregroundStyle(.white.opacity(0.85))
@@ -106,55 +106,89 @@ struct RoomColumn: View {
                 }
                 .minimumScaleFactor(0.6).lineLimit(1)
                 Text("→ \(fmt(room.setpoint))")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.color(for: room.setpoint ?? 19))
                 Text(room.mode == "home" ? "Planning" : (room.mode == "manual" ? "Manuel" : room.mode))
-                    .font(.system(size: 8)).foregroundStyle(.secondary)
+                    .font(.system(size: 9)).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-                HStack(spacing: 3) {
-                    stepButton("minus", delta: -0.5)
-                    stepButton("plus", delta: 0.5)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
-
-    private func stepButton(_ symbol: String, delta: Double) -> some View {
-        Button(intent: AdjustTempIntent(roomId: room.id, delta: delta)) {
-            Image(systemName: symbol).font(.system(size: 9, weight: .bold))
-                .frame(maxWidth: .infinity).frame(height: 17)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.12)))
-        }.buttonStyle(.plain)
-    }
 }
 
-/// Curseur vertical : chaque segment est un bouton qui fixe la consigne.
-/// Haut = chaud (rouge/orange), bas = froid (bleu). Le trait blanc = temperature mesuree.
-struct TempBar: View {
+/// Curseur vertical "verre clair". WidgetKit n'accepte que des clics (pas de glisser) :
+/// un clic n'importe ou sur la piste place la bille a cet endroit, arrondi au 0,5 deg.
+/// La bille reste a la consigne. Le petit trait blanc a droite = temperature mesuree.
+struct GlassSlider: View {
     let room: Room
-    private let temps: [Double] = Array(stride(from: 25.0, through: 10.0, by: -1.0)) // haut -> bas
+
+    static let minT = 10.0, maxT = 25.0, step = 0.5
+    private let knobW: CGFloat = 24, knobH: CGFloat = 15, trackW: CGFloat = 11
+    private let values: [Double] = Array(stride(from: 25.0, through: 10.0, by: -0.5)) // haut -> bas
+    private let gradient = Gradient(colors: stride(from: 10.0, through: 25.0, by: 1.0).map { Theme.color(for: $0) })
 
     var body: some View {
-        let setpoint = room.setpoint ?? 7
-        let measuredSeg = room.measured.map { floor($0) }
-        VStack(spacing: 1.5) {
-            ForEach(temps, id: \.self) { t in
-                Button(intent: SetTempIntent(roomId: room.id, temp: t)) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Theme.color(for: t).opacity(t <= setpoint + 0.01 ? 1 : 0.16))
-                        if measuredSeg == t {
-                            Capsule().fill(.white).frame(height: 2).padding(.horizontal, 1)
-                                .shadow(color: .black.opacity(0.5), radius: 1)
+        GeometryReader { geo in
+            let H = geo.size.height
+            let L = max(H - knobH, 1)
+            let n = Double(values.count)
+            let y: (Double) -> CGFloat = { t in
+                let c = min(max(t, Self.minT), Self.maxT)
+                return knobH / 2 + CGFloat((Self.maxT - c) / Self.step + 0.5) * L / CGFloat(n)
+            }
+            let knobY = y(room.setpoint ?? Self.minT)
+
+            ZStack(alignment: .topLeading) {
+                // Piste en verre
+                Capsule().fill(Color.white.opacity(0.07))
+                    .overlay(Capsule().stroke(
+                        LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.06), .white.opacity(0.25)],
+                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                    .frame(width: trackW, height: H)
+                    .position(x: 13, y: H / 2)
+
+                // Partie remplie : degrade bleu (froid) -> rouge (chaud), jusqu'a la bille
+                Capsule()
+                    .fill(LinearGradient(gradient: gradient, startPoint: .bottom, endPoint: .top))
+                    .frame(width: trackW - 3, height: H - 3)
+                    .mask(alignment: .bottom) { Rectangle().frame(height: max(H - knobY, 0)) }
+                    .opacity(0.9)
+                    .position(x: 13, y: H / 2)
+
+                // Temperature mesuree
+                if let m = room.measured {
+                    Capsule().fill(.white).frame(width: 7, height: 2)
+                        .shadow(color: .black.opacity(0.6), radius: 1)
+                        .position(x: 13 + trackW / 2 + 3, y: y(m))
+                }
+
+                // Bille de verre
+                RoundedRectangle(cornerRadius: 7.5)
+                    .fill(Color.white.opacity(0.30))
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 7.5))
+                    .overlay(RoundedRectangle(cornerRadius: 7.5).stroke(
+                        LinearGradient(colors: [.white.opacity(0.9), .white.opacity(0.25)],
+                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                    .overlay(Capsule().fill(Theme.color(for: room.setpoint ?? Self.minT)).frame(width: 8, height: 3))
+                    .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+                    .frame(width: knobW, height: knobH)
+                    .position(x: 13, y: knobY)
+
+                // Zones cliquables invisibles : une par demi-degre
+                VStack(spacing: 0) {
+                    ForEach(values, id: \.self) { t in
+                        Button(intent: SetTempIntent(roomId: room.id, temp: t)) {
+                            Color.clear.contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .frame(height: L / CGFloat(n))
                     }
                 }
-                .buttonStyle(.plain)
-                .frame(maxHeight: .infinity)
+                .padding(.vertical, knobH / 2)
+                .frame(width: 26)
             }
         }
-        .frame(maxHeight: .infinity)
     }
 }
 

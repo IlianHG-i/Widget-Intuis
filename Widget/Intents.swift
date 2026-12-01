@@ -26,19 +26,6 @@ struct SetTempIntent: AppIntent {
     }
 }
 
-struct AdjustTempIntent: AppIntent {
-    static let title: LocalizedStringResource = "Ajuster la température"
-    @Parameter(title: "Pièce") var roomId: String
-    @Parameter(title: "Delta") var delta: Double
-    init() {}
-    init(roomId: String, delta: Double) { self.roomId = roomId; self.delta = delta }
-    func perform() async throws -> some IntentResult {
-        await Actions.adjust(roomId: roomId, delta: delta)
-        WidgetCenter.shared.reloadAllTimelines()
-        return .result()
-    }
-}
-
 struct SetModeIntent: AppIntent {
     static let title: LocalizedStringResource = "Changer de mode"
     @Parameter(title: "Mode") var mode: String

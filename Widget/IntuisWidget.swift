@@ -13,10 +13,15 @@ struct Provider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<IntuisEntry>) -> Void) {
+        let pending = Store.shared.pendingUntil
+        if pending > Date() {
+            // Ecriture recente : on affiche l'etat local tout de suite, puis on relira le serveur juste apres.
+            completion(Timeline(entries: [cachedEntry()], policy: .after(pending.addingTimeInterval(2))))
+            return
+        }
         Task {
             await Actions.refresh()
-            let entry = cachedEntry()
-            completion(Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(5 * 60))))
+            completion(Timeline(entries: [cachedEntry()], policy: .after(Date().addingTimeInterval(5 * 60))))
         }
     }
 

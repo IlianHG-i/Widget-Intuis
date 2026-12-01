@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 
 /// Actions appelees par les boutons du widget : mise a jour optimiste, appel API, rafraichissement.
 enum Actions {
@@ -16,29 +17,29 @@ enum Actions {
         }
     }
 
+    /// 1) etat optimiste ecrit + widget recharge tout de suite (affichage instantane)
+    /// 2) appel API en arriere-plan  3) en cas d'echec, retour a l'etat precedent
     private static func run(optimistic: (inout Snapshot) -> Void,
                             call: (Snapshot) async throws -> Void) async {
         guard var snap = Store.shared.snapshot else { await refresh(); return }
         let before = snap
         optimistic(&snap)
         Store.shared.snapshot = snap
+        Store.shared.pendingUntil = Date().addingTimeInterval(20)
+        WidgetCenter.shared.reloadAllTimelines()
         do {
             try await call(before)
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            await refresh()
+            Store.shared.lastError = nil
         } catch {
             Store.shared.snapshot = before
+            Store.shared.pendingUntil = .distantPast
             Store.shared.lastError = error.localizedDescription
         }
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     static func setTemp(roomId: String, temp: Double) async {
         await setTemps([roomId: clamp(temp)])
-    }
-
-    static func adjust(roomId: String, delta: Double) async {
-        guard let r = Store.shared.snapshot?.rooms.first(where: { $0.id == roomId }) else { return }
-        await setTemps([roomId: clamp((r.setpoint ?? r.measured ?? 19) + delta)])
     }
 
     static func setTemps(_ temps: [String: Double]) async {

@@ -64,3 +64,8 @@ Regles apprises a la dure :
 - Clic 1 : coupe samedi 19h30 -> dimanche 19h30 ; clic 2 : coupe des vendredi 19h30 ; clic 3 : restaure l'original. Etat deduit du planning serveur (Weekend.level).
 - Sauvegarde = plages d'origine de toute la fenetre ven. 19h30 -> dim. 19h30 (Store.weekendBackup), prise a l'etat 0.
 - Legende du planning : seulement les zones presentes dans la timetable.
+
+### Incident weekend (2026-12-01) et correctif
+- Cause : une sauvegarde de l'ancienne version (fenetre sam. 19h30 -> dim.) etait reutilisee par la version a 3 etats, qui a besoin de la fenetre depuis ven. 19h30 => ven. soir et sam. matin perdus. Planning repare depuis backups/ (identique, 29 entrees).
+- Correctif : Store.weekendBackup n'est valable que si weekendBackupStart == Weekend.fridayStart (sinon plan de secours) ; syncTimetable relit le planning et echoue s'il ne correspond pas.
+- A garder : toujours une sauvegarde complete du planning dans backups/ avant de tester une ecriture sur le planning.

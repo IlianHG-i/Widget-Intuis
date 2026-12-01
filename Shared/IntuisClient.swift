@@ -214,5 +214,17 @@ actor IntuisClient {
         if let err = (r["body"] as? [String: Any])?["error"] as? [String: Any] {
             throw IntuisError.badResponse((err["message"] as? String) ?? "synchomeschedule refuse")
         }
+        // Verification : on relit le planning et on compare a ce qu'on voulait ecrire.
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        let check = try await send(path: "api/homesdata", form: [:])
+        if let h = ((check["body"] as? [String: Any])?["homes"] as? [[String: Any]])?.first(where: { ($0["id"] as? String) == homeId }),
+           let ss = h["therm_schedules"] as? [[String: Any]],
+           let sel = ss.first(where: { ($0["id"] as? String) == scheduleId }),
+           let tt = sel["timetable"] as? [[String: Any]] {
+            let got = Set(tt.compactMap { e -> String? in
+                guard let z = e["zone_id"] as? Int, let o = e["m_offset"] as? Int else { return nil }; return "\(o):\(z)" })
+            let want = Set(timetable.map { "\($0.offset):\($0.zoneId)" })
+            if got != want { throw IntuisError.badResponse("le planning relu ne correspond pas a la demande") }
+        }
     }
 }

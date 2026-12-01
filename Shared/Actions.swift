@@ -92,4 +92,21 @@ enum Actions {
             try await IntuisClient.shared.roomsBackToSchedule(homeId: s.homeId, roomIds: manual)
         })
     }
+
+    /// Bouton Weekend : bascule entre "chauffage coupe samedi 19h30 -> dimanche 19h30" et le planning d'origine.
+    static func toggleWeekend() async {
+        guard let snap = Store.shared.snapshot, let off = Weekend.offZoneId(snap.zones) else { return }
+        let newTimetable: [TimetableEntry]
+        if Weekend.isActive(snap.timetable, off: off) {
+            let backup = Store.shared.weekendBackup ?? Weekend.fallbackBackup(from: snap.timetable)
+            newTimetable = Weekend.restore(snap.timetable, backup: backup)
+        } else {
+            let r = Weekend.apply(snap.timetable, off: off)
+            Store.shared.weekendBackup = r.backup
+            newTimetable = r.new
+        }
+        await run(optimistic: { $0.timetable = newTimetable }, call: { s in
+            try await IntuisClient.shared.syncTimetable(homeId: s.homeId, timetable: newTimetable)
+        })
+    }
 }

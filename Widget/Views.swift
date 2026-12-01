@@ -236,7 +236,7 @@ struct PlanningView: View {
         HStack(alignment: .top, spacing: 8) {
             VStack(spacing: 5) {
                 modeButton("Planning", "schedule", "calendar")
-                modeButton("Absent", "away", "figure.walk.departure")
+                weekendButton
                 modeButton("Hors-gel", "hg", "snowflake")
             }
             .frame(width: 80)
@@ -272,19 +272,29 @@ struct PlanningView: View {
     }
 
     private func modeButton(_ title: String, _ mode: String, _ icon: String) -> some View {
-        let active = snap.thermMode == mode
-        return Button(intent: SetModeIntent(mode: mode)) {
-            HStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 10)).frame(width: 14)
-                Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 8)
-                .fill(active ? Color.accentColor : Color.white.opacity(0.10)))
-            .foregroundStyle(.white)
-        }.buttonStyle(.plain)
+        Button(intent: SetModeIntent(mode: mode)) { modeLabel(title, icon, active: snap.thermMode == mode) }
+            .buttonStyle(.plain)
+    }
+
+    /// Weekend : actif quand le planning n'a plus de chauffage du samedi soir au dimanche 19h30.
+    private var weekendButton: some View {
+        let off = Weekend.offZoneId(snap.zones)
+        let active = off.map { Weekend.isActive(snap.timetable, off: $0) } ?? false
+        return Button(intent: WeekendIntent()) { modeLabel("Weekend", "house.slash", active: active) }
+            .buttonStyle(.plain)
+    }
+
+    private func modeLabel(_ title: String, _ icon: String, active: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon).font(.system(size: 10)).frame(width: 14)
+            Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 8)
+            .fill(active ? Color.accentColor : Color.white.opacity(0.10)))
+        .foregroundStyle(.white)
     }
 }
 

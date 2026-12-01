@@ -81,3 +81,13 @@ struct ResetIntent: AppIntent {
         return .result()
     }
 }
+
+struct WeekendIntent: AppIntent {
+    static let title: LocalizedStringResource = "Weekend"
+    init() {}
+    func perform() async throws -> some IntentResult {
+        await Actions.toggleWeekend()
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}

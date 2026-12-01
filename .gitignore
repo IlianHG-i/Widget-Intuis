@@ -8,3 +8,4 @@ homestatus.json
 Shared/Config.generated.swift
 *.xcodeproj
 build/
+backups/

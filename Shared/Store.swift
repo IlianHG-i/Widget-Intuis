@@ -34,6 +34,12 @@ final class Store {
         set { d.set(newValue.timeIntervalSince1970, forKey: "pendingUntil") }
     }
 
+    /// Plages du planning remplacees par le mode Weekend (pour les restaurer au 2e appui).
+    var weekendBackup: [TimetableEntry]? {
+        get { d.data(forKey: "weekendBackup").flatMap { try? JSONDecoder().decode([TimetableEntry].self, from: $0) } }
+        set { d.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "weekendBackup") }
+    }
+
     var tokenData: Data? {
         get { d.data(forKey: "token") }
         set { d.set(newValue, forKey: "token") }

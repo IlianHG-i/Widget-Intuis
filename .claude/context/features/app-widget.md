@@ -52,3 +52,10 @@ Regles apprises a la dure :
 ### Ecriture : verifie le 2026-12-01
 - `POST api/setstate` JSON {home:{id, rooms:[{id, therm_setpoint_mode, ...}]}} : OK (HTTP 200 status ok, teste en neutre sur une piece deja en planning).
 - `POST api/setthermmode` (form home_id, mode=schedule|away|hg) : OK. `setstate` avec therm_mode seul => 400 "rooms or modules are required".
+
+### Bouton Weekend (remplace "Absent")
+- Coupe le chauffage du samedi 19h30 au dimanche 19h30 en modifiant la timetable du planning (`POST api/synchomeschedule`, JSON : home_id, schedule_id, name, hg_temp, away_temp, timetable, zones, schedule_type=therm).
+- Le serveur refuse deux zones identiques consecutives (erreur dans le corps, HTTP 200) -> `Weekend.normalize`.
+- 2e appui : restaure les plages d'origine (sauvegarde dans Store.weekendBackup ; secours : plages du vendredi). Etat actif deduit du planning serveur.
+- Aller-retour teste sur le vrai planning le 2026-12-01 (identique apres restore). Sauvegarde complete du planning dans backups/ (ignore par git).
+- Logique : Shared/Weekend.swift.

@@ -195,4 +195,24 @@ actor IntuisClient {
             throw IntuisError.badResponse("setthermmode: \(status)")
         }
     }
+
+    /// Remplace la timetable du planning chauffage selectionne (le reste du planning est renvoye tel quel).
+    func syncTimetable(homeId: String, timetable: [TimetableEntry]) async throws {
+        let data = try await send(path: "api/homesdata", form: [:])
+        guard let home = ((data["body"] as? [String: Any])?["homes"] as? [[String: Any]])?.first(where: { ($0["id"] as? String) == homeId }),
+              let schedules = home["therm_schedules"] as? [[String: Any]],
+              let sched = schedules.first(where: { ($0["selected"] as? Bool) == true }) ?? schedules.first,
+              let scheduleId = sched["id"] as? String else { throw IntuisError.badResponse("planning introuvable") }
+        let payload: [String: Any] = [
+            "home_id": homeId, "schedule_id": scheduleId, "name": sched["name"] ?? "Planning",
+            "hg_temp": sched["hg_temp"] ?? 7, "away_temp": sched["away_temp"] ?? 12,
+            "timetable": timetable.sorted { $0.offset < $1.offset }.map { ["zone_id": $0.zoneId, "m_offset": $0.offset] },
+            "zones": sched["zones"] ?? [], "schedule_type": "therm",
+        ]
+        let r = try await send(path: "api/synchomeschedule", json: payload)
+        // Le serveur peut repondre 200 avec une erreur dans le corps.
+        if let err = (r["body"] as? [String: Any])?["error"] as? [String: Any] {
+            throw IntuisError.badResponse((err["message"] as? String) ?? "synchomeschedule refuse")
+        }
+    }
 }

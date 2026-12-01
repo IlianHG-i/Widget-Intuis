@@ -23,3 +23,13 @@ App macOS + widget bureau (WidgetKit) pour piloter les radiateurs Intuis Connect
 - Verifier le rendu du widget sur le bureau (taille large / extra large)
 - Icone d'app, README
 - Eventuellement Keychain / App Group si signature Apple disponible
+
+## Workflow de mise a jour (IMPORTANT)
+Toujours utiliser `./scripts/install.sh` (build + install + verification).
+Regles apprises a la dure :
+- NE JAMAIS changer le `kind` ("IntuisMediumWidget") ni les tailles (`supportedFamilies`) sans necessite : macOS garde des instances fantomes
+  et chaque rechargement echoue ("No matching descriptor...") -> widget noir ou squelette. Si ca arrive : nouveau kind + supprimer/re-ajouter le widget.
+- Chaque build a un CURRENT_PROJECT_VERSION unique (timestamp) : sinon macOS garde l'ancien descripteur en cache et la galerie montre l'ancienne version.
+- Ne PAS faire `killall chronod` juste apres l'installation : il n'a pas fini de relire les descripteurs et garde la liste perimee.
+- Une mise a jour du code seul (meme kind, memes tailles) ne demande aucune action : le widget deja pose se met a jour.
+- Debug : `/usr/bin/log show --last 5m --predicate 'process == "chronod" OR process == "IntuisWidget"'` (utiliser /usr/bin/log, `log` est masque dans zsh).

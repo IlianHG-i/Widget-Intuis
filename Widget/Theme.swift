@@ -2,12 +2,12 @@ import SwiftUI
 
 enum Theme {
     /// Palettes froid (bas) -> chaud (haut), repartie de 10 a 25 deg.
-    static let paletteNames = ["Blanc chaud", "Coucher de soleil", "Thermique", "Bleu & corail"]
+    static let paletteNames = ["Vif", "Néon", "Blanc chaud", "Sunset"]
     private static let palettes: [[UInt32]] = [
-        [0x3A7BFF, 0x8CC4FF, 0xF4F1EC, 0xFFB36B, 0xFF7A2F, 0xFF3B30],   // bleu -> blanc -> orange -> rouge
-        [0x3B6BFF, 0x7B5CFF, 0xC455D6, 0xFF5E8A, 0xFF7A3D, 0xFF3B30],   // bleu -> violet -> rose -> rouge
-        [0x2F5BFF, 0x19B5FF, 0x3DDC97, 0xF5D90A, 0xFF8A1F, 0xFF3B30],   // carte thermique classique
-        [0x2F6BFF, 0x58A0FF, 0xFF9F5A, 0xFF6A1F, 0xFF2D2D],             // bleu vif -> corail -> rouge
+        [0x0A5CFF, 0x00B7FF, 0xFFE100, 0xFF8A00, 0xFF2D1F],             // bleu -> cyan -> JAUNE -> orange -> rouge
+        [0x1E3CFF, 0x00C8FF, 0x30E070, 0xFFE100, 0xFF8A00, 0xFF1F1F],   // + vert : carte thermique saturee
+        [0x1E6BFF, 0x6FC4FF, 0xFFF1C2, 0xFFB000, 0xFF6A00, 0xFF2D1F],   // bleu -> creme -> ambre -> rouge
+        [0x2A52FF, 0x8A3DFF, 0xFF2E93, 0xFF6A00, 0xFF1F1F],             // bleu -> violet -> rose -> rouge
     ]
 
     static var paletteIndex: Int {

@@ -167,7 +167,8 @@ struct GlassSlider: View {
                     .fill(LinearGradient(gradient: gradient, startPoint: .bottom, endPoint: .top))
                     .frame(width: trackW - 3, height: H - 3)
                     .mask(alignment: .bottom) { Rectangle().frame(height: max(H - knobY, 0)) }
-                    .opacity(0.5)
+                    .saturation(1.15)
+                    .opacity(0.88)
                     .overlay(alignment: .leading) {
                         // reflet de verre sur le bord gauche
                         Rectangle().fill(LinearGradient(colors: [.white.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing))

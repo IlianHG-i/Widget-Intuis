@@ -5,10 +5,10 @@ import AppKit
 /// Fenetre de statistiques : lit l'historique CSV (Shared/StatsLog.swift) et trace des graphiques.
 struct StatsView: View {
     enum Period: String, CaseIterable, Identifiable {
-        case day = "24 h", week = "7 jours", month = "30 jours"
+        case hour = "1 h", day = "24 h", week = "7 jours", month = "30 jours"
         var id: String { rawValue }
         var interval: TimeInterval {
-            switch self { case .day: 86_400; case .week: 7 * 86_400; case .month: 30 * 86_400 }
+            switch self { case .hour: 3_600; case .day: 86_400; case .week: 7 * 86_400; case .month: 30 * 86_400 }
         }
     }
 
@@ -54,7 +54,7 @@ struct StatsView: View {
             Picker("Période", selection: $period) {
                 ForEach(Period.allCases) { Text($0.rawValue).tag($0) }
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 260)
+            .pickerStyle(.segmented).labelsHidden().frame(width: 320)
             Spacer()
             Text("\(samples.count) relevés").font(.caption).foregroundStyle(.secondary)
             Button("Afficher le CSV") { NSWorkspace.shared.activateFileViewerSelecting([StatsLog.fileURL]) }

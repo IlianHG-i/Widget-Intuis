@@ -74,7 +74,7 @@ The client id and secret are those of the official mobile app: they are not prov
 
 ## Statistics
 
-The app records the state of every room in a CSV file (one row per room, at most every 5 minutes, or as soon as a setpoint or mode changes). Menu bar → **Statistiques…** opens charts over 24 h / 7 days / 30 days: temperatures (measured, setpoint, outdoor), modes per room (schedule zone, manual, away, frost protection) and estimated heating time per day.
+The app records the state of every room in a CSV file (one row per room, at most every 5 minutes, or as soon as a setpoint or mode changes). Menu bar → **Statistiques…** opens charts over 1 h / 24 h / 7 days / 30 days: temperatures (measured, setpoint, outdoor), modes per room (schedule zone, manual, away, frost protection) and estimated heating time per day.
 
 - File: `~/Library/Containers/com.ilianhg.intuis/Data/Library/Application Support/Intuis/history.csv`
 - Columns: `timestamp,room_id,room,measured,setpoint,room_mode,heating,open_window,home_mode,zone,outdoor`

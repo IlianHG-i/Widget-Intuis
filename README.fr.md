@@ -74,7 +74,7 @@ Le client id et le secret sont ceux de l'application mobile officielle : ils ne 
 
 ## Statistiques
 
-L'app note l'état de chaque pièce dans un fichier CSV (une ligne par pièce, au plus toutes les 5 minutes, ou dès qu'une consigne ou un mode change). Barre des menus → **Statistiques…** ouvre des graphiques sur 24 h / 7 jours / 30 jours : températures (mesurée, consigne, extérieure), modes par pièce (zone du planning, manuel, absent, hors-gel) et temps de chauffe estimé par jour.
+L'app note l'état de chaque pièce dans un fichier CSV (une ligne par pièce, au plus toutes les 5 minutes, ou dès qu'une consigne ou un mode change). Barre des menus → **Statistiques…** ouvre des graphiques sur 1 h / 24 h / 7 jours / 30 jours : températures (mesurée, consigne, extérieure), modes par pièce (zone du planning, manuel, absent, hors-gel) et temps de chauffe estimé par jour.
 
 - Fichier : `~/Library/Containers/com.ilianhg.intuis/Data/Library/Application Support/Intuis/history.csv`
 - Colonnes : `timestamp,room_id,room,measured,setpoint,room_mode,heating,open_window,home_mode,zone,outdoor`

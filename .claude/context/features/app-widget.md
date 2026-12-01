@@ -59,3 +59,8 @@ Regles apprises a la dure :
 - 2e appui : restaure les plages d'origine (sauvegarde dans Store.weekendBackup ; secours : plages du vendredi). Etat actif deduit du planning serveur.
 - Aller-retour teste sur le vrai planning le 2026-12-01 (identique apres restore). Sauvegarde complete du planning dans backups/ (ignore par git).
 - Logique : Shared/Weekend.swift.
+
+### Weekend a 3 etats (maj)
+- Clic 1 : coupe samedi 19h30 -> dimanche 19h30 ; clic 2 : coupe des vendredi 19h30 ; clic 3 : restaure l'original. Etat deduit du planning serveur (Weekend.level).
+- Sauvegarde = plages d'origine de toute la fenetre ven. 19h30 -> dim. 19h30 (Store.weekendBackup), prise a l'etat 0.
+- Legende du planning : seulement les zones presentes dans la timetable.

@@ -255,20 +255,23 @@ struct PlanningView: View {
         .frame(maxHeight: .infinity)
     }
 
+    /// Legende : seulement les zones presentes dans le planning affiche.
     private var legend: some View {
         let ranks = snap.zoneRanks()
-        return HStack(spacing: 5) {
-            ForEach(snap.zones.sorted { (ranks[$0.id] ?? 0) < (ranks[$1.id] ?? 0) }) { z in
+        let used = Set(snap.timetable.map(\.zoneId))
+        let shown = snap.zones.filter { used.contains($0.id) }.sorted { (ranks[$0.id] ?? 0) < (ranks[$1.id] ?? 0) }
+        return HStack(spacing: 10) {
+            ForEach(shown) { z in
                 Button(intent: ApplyZoneIntent(zoneId: z.id)) {
-                    HStack(spacing: 2) {
-                        RoundedRectangle(cornerRadius: 1.5).fill(zoneColor(ranks[z.id] ?? 0.5)).frame(width: 6, height: 6)
-                        Text(z.name).font(.system(size: 8, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6)
+                    HStack(spacing: 4) {
+                        RoundedRectangle(cornerRadius: 2).fill(zoneColor(ranks[z.id] ?? 0.5)).frame(width: 8, height: 8)
+                        Text(z.name).font(.system(size: 10, weight: .medium)).lineLimit(1).fixedSize()
                     }
-                    .frame(maxWidth: .infinity)
                 }.buttonStyle(.plain)
             }
+            Spacer(minLength: 0)
         }
-        .frame(height: 12)
+        .frame(height: 14)
     }
 
     private func modeButton(_ title: String, _ mode: String, _ icon: String) -> some View {
@@ -276,18 +279,23 @@ struct PlanningView: View {
             .buttonStyle(.plain)
     }
 
-    /// Weekend : actif quand le planning n'a plus de chauffage du samedi soir au dimanche 19h30.
+    /// Weekend a 3 etats : normal -> coupe des samedi 19h30 -> coupe des vendredi 19h30 -> normal.
     private var weekendButton: some View {
-        let off = Weekend.offZoneId(snap.zones)
-        let active = off.map { Weekend.isActive(snap.timetable, off: $0) } ?? false
-        return Button(intent: WeekendIntent()) { modeLabel("Weekend", "house.slash", active: active) }
+        let level = Weekend.offZoneId(snap.zones).map { Weekend.level(snap.timetable, off: $0) } ?? 0
+        let sub: String? = level == 2 ? "dès ven. 19h30" : (level == 1 ? "dès sam. 19h30" : nil)
+        return Button(intent: WeekendIntent()) { modeLabel("Weekend", "house.slash", active: level > 0, subtitle: sub) }
             .buttonStyle(.plain)
     }
 
-    private func modeLabel(_ title: String, _ icon: String, active: Bool) -> some View {
+    private func modeLabel(_ title: String, _ icon: String, active: Bool, subtitle: String? = nil) -> some View {
         HStack(spacing: 5) {
             Image(systemName: icon).font(.system(size: 10)).frame(width: 14)
-            Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                if let subtitle {
+                    Text(subtitle).font(.system(size: 8)).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 8)

@@ -39,3 +39,10 @@ Regles apprises a la dure :
 - xcodebuild enregistre une copie dans build/ aupres de LaunchServices : elle prend le pas sur ~/Applications (ancien processus, "Bundle version did not match",
   "connection invalidated pid -1"). install.sh la desenregistre (lsregister -u).
 - Ne rien tuer PENDANT l'installation (macOS lit les descripteurs en lancant l'extension). Verification = log "reload: succeeded" ; sinon relance IntuisWidget puis chronod.
+
+### Consommation electrique (explore le 2026-12-01)
+- getmeasure (sum_energy_elec) : 403 "Operation is forbidden" avec nos identifiants/scope.
+- getroommeasure : temperature / sp_temperature OK (historique 30min et jour) ; sum_energy_elec et heating_power_request renvoient [] (vide).
+- homestatus/homesdata : aucune puissance. Seul le contrat est present (EDF Tarif Bleu HP/HC, 6 kVA, prix 0.2142 / 0.1589 EUR).
+=> Pas de conso reelle via l'API ; options : estimer (wattage des radiateurs x temps de chauffe) ou analyser l'app officielle avec REA.
+- Dev rapide : ./scripts/dev.sh (app seule, sans attendre le widget du bureau).

@@ -155,10 +155,10 @@ struct GlassSlider: View {
 
             ZStack(alignment: .topLeading) {
                 // Piste en verre
-                RoundedRectangle(cornerRadius: r).fill(Color.white.opacity(0.07))
+                RoundedRectangle(cornerRadius: r).fill(Color.white.opacity(0.025))
                     .overlay(RoundedRectangle(cornerRadius: r).stroke(
-                        LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.06), .white.opacity(0.25)],
-                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                        LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.04), .white.opacity(0.18)],
+                                       startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
                     .frame(width: trackW, height: H)
                     .position(x: 13, y: H / 2)
 
@@ -167,7 +167,12 @@ struct GlassSlider: View {
                     .fill(LinearGradient(gradient: gradient, startPoint: .bottom, endPoint: .top))
                     .frame(width: trackW - 3, height: H - 3)
                     .mask(alignment: .bottom) { Rectangle().frame(height: max(H - knobY, 0)) }
-                    .opacity(0.9)
+                    .opacity(0.5)
+                    .overlay(alignment: .leading) {
+                        // reflet de verre sur le bord gauche
+                        Rectangle().fill(LinearGradient(colors: [.white.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: 2.5).mask(alignment: .bottom) { Rectangle().frame(height: max(H - knobY, 0)) }
+                    }
                     .position(x: 13, y: H / 2)
 
                 // Temperature mesuree
@@ -179,17 +184,16 @@ struct GlassSlider: View {
 
                 // Poignee de verre rectangulaire, avec stries
                 RoundedRectangle(cornerRadius: r)
-                    .fill(Color.white.opacity(0.30))
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: r))
+                    .fill(LinearGradient(colors: [.white.opacity(0.26), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom))
                     .overlay(RoundedRectangle(cornerRadius: r).stroke(
-                        LinearGradient(colors: [.white.opacity(0.9), .white.opacity(0.25)],
-                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                        LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.15)],
+                                       startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
                     .overlay(VStack(spacing: 1.5) {
                         ForEach(0..<3, id: \.self) { _ in
-                            Rectangle().fill(Theme.color(for: room.setpoint ?? Self.minT).opacity(0.95)).frame(width: 12, height: 1)
+                            Rectangle().fill(Theme.color(for: room.setpoint ?? Self.minT).opacity(0.8)).frame(width: 12, height: 1)
                         }
                     })
-                    .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+                    .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
                     .frame(width: knobW, height: knobH)
                     .position(x: 13, y: knobY)
 

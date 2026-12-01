@@ -31,6 +31,8 @@ struct StatsView: View {
     @State private var period: Period = .day
     @State private var samples: [Sample] = []
     @State private var selected: Date?
+    @State private var selectedMode: Date?
+    @State private var selectedHeat: Date?
     private let refresh = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     /// Au-dela de cet ecart entre deux releves, on considere que l'app etait fermee.
@@ -285,6 +287,14 @@ struct StatsView: View {
                         .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                             tooltip(sel)
                         }
+                    ForEach(rooms, id: \.self) { room in
+                        if let s = nearest(room, to: sel), let t = s.measured {
+                            PointMark(x: .value("Heure", s.date), y: .value("°C", t))
+                                .symbolSize(230).foregroundStyle(roomColor(room).opacity(0.28))
+                            PointMark(x: .value("Heure", s.date), y: .value("°C", t))
+                                .symbolSize(60).foregroundStyle(.white)
+                        }
+                    }
                 }
             }
             .chartXScale(domain: domain)
@@ -296,6 +306,27 @@ struct StatsView: View {
             .chartYAxis { axisY("°") }
             .frame(height: 280)
         }
+    }
+
+    private func hoursText(_ h: Double) -> String {
+        let m = Int((h * 60).rounded())
+        return m >= 60 ? "\(m / 60) h \(String(format: "%02d", m % 60))" : "\(m) min"
+    }
+
+    /// Petite bulle de survol : un titre et des lignes (pastille de couleur + texte).
+    private func tipBox(_ title: String, lines: [(Color, String)]) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.6))
+            ForEach(lines.indices, id: \.self) { i in
+                HStack(spacing: 5) {
+                    Circle().fill(lines[i].0).frame(width: 6, height: 6)
+                    Text(lines[i].1).font(.system(size: 11, weight: .semibold, design: .rounded))
+                }
+            }
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.ultraThinMaterial))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.18), lineWidth: 1))
     }
 
     private func tooltip(_ date: Date) -> some View {
@@ -407,12 +438,31 @@ struct StatsView: View {
         var labels: [String] = []
         for s in segs where !labels.contains(s.label) { labels.append(s.label) }
         return card("Modes", "Zone du planning, réglage manuel, absent ou hors-gel, pièce par pièce") {
-            Chart(segs) { seg in
-                BarMark(xStart: .value("Début", seg.start), xEnd: .value("Fin", seg.end),
-                        y: .value("Pièce", seg.room), height: .fixed(24))
-                    .foregroundStyle(by: .value("Mode", seg.label))
-                    .cornerRadius(7)
+            Chart {
+                ForEach(segs) { seg in
+                    BarMark(xStart: .value("Début", seg.start), xEnd: .value("Fin", seg.end),
+                            y: .value("Pièce", seg.room), height: .fixed(24))
+                        .foregroundStyle(by: .value("Mode", seg.label))
+                        .cornerRadius(7)
+                }
+                if let sel = selectedMode {
+                    let here = rooms.compactMap { room in
+                        segs.first { $0.room == room && $0.start <= sel && sel <= $0.end }
+                    }
+                    RuleMark(x: .value("Sélection", sel))
+                        .foregroundStyle(.white.opacity(0.3))
+                        .lineStyle(StrokeStyle(lineWidth: 1))
+                        .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                            tipBox(sel.formatted(.dateTime.weekday(.abbreviated).day().hour().minute()),
+                                   lines: here.map { (modeColor($0.label, ranks: ranks), "\($0.room)  \($0.label)") })
+                        }
+                    ForEach(here) { seg in
+                        PointMark(x: .value("Sélection", sel), y: .value("Pièce", seg.room))
+                            .symbolSize(80).foregroundStyle(.white)
+                    }
+                }
             }
+            .chartXSelection(value: $selectedMode)
             .chartXScale(domain: domain)
             .chartForegroundStyleScale(domain: labels, range: labels.map { modeColor($0, ranks: ranks) })
             .chartLegend(position: .top, alignment: .leading, spacing: 10)
@@ -463,11 +513,30 @@ struct StatsView: View {
                     .font(.system(size: 13, design: .rounded)).foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: .infinity, minHeight: 120)
             } else {
-                Chart(data) { h in
-                    BarMark(x: .value("Jour", h.day, unit: .day), y: .value("Heures", h.hours))
-                        .foregroundStyle(by: .value("Pièce", h.room))
-                        .cornerRadius(6)
+                Chart {
+                    ForEach(data) { h in
+                        BarMark(x: .value("Jour", h.day, unit: .day), y: .value("Heures", h.hours))
+                            .foregroundStyle(by: .value("Pièce", h.room))
+                            .cornerRadius(6)
+                    }
+                    if let sel = selectedHeat {
+                        let day = Calendar.current.startOfDay(for: sel)
+                        let dayRows = data.filter { $0.day == day }
+                        RuleMark(x: .value("Jour", day, unit: .day))
+                            .foregroundStyle(.white.opacity(0.25))
+                            .lineStyle(StrokeStyle(lineWidth: 1))
+                            .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                                tipBox(day.formatted(.dateTime.weekday(.abbreviated).day().month()),
+                                       lines: dayRows.isEmpty ? [(.white.opacity(0.4), "Pas de chauffe")]
+                                       : dayRows.map { (roomColor($0.room), "\($0.room)  \(hoursText($0.hours))") })
+                            }
+                        if !dayRows.isEmpty {
+                            PointMark(x: .value("Jour", day, unit: .day), y: .value("Heures", dayRows.map(\.hours).reduce(0, +)))
+                                .symbolSize(70).foregroundStyle(.white)
+                        }
+                    }
                 }
+                .chartXSelection(value: $selectedHeat)
                 .chartForegroundStyleScale(domain: rooms, range: rooms.map(roomColor))
                 .chartLegend(position: .top, alignment: .leading, spacing: 10)
                 .chartXAxis {

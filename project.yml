@@ -1,0 +1,46 @@
+name: Intuis
+options:
+  bundleIdPrefix: com.ilianhg
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+targets:
+  Intuis:
+    type: application
+    platform: macOS
+    # Les vues du widget sont aussi compilees dans l'app pour un apercu interactif en direct
+    sources: [App, Shared, Widget/Views.swift, Widget/Intents.swift, Widget/Theme.swift]
+    dependencies:
+      - target: IntuisWidget
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ilianhg.intuis
+        CODE_SIGN_ENTITLEMENTS: App/Intuis.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Intuis
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        ENABLE_PREVIEWS: NO
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APP_TARGET"
+        INFOPLIST_KEY_LSUIElement: YES
+  IntuisWidget:
+    type: app-extension
+    platform: macOS
+    sources: [Widget, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ilianhg.intuis.widget
+        CODE_SIGN_ENTITLEMENTS: Widget/IntuisWidget.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Intuis
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+    info:
+      path: Widget/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

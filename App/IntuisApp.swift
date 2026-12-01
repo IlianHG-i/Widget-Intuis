@@ -12,6 +12,7 @@ struct IntuisApp: App {
 /// Apercu interactif : exactement la vue du widget (344x164), mise a jour en direct.
 struct ContentView: View {
     @State private var loading = false
+    @AppStorage("palette") private var palette = 0
 
     var body: some View {
         VStack(spacing: 14) {
@@ -25,6 +26,10 @@ struct ContentView: View {
                     .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
                         .stroke(Color.white.opacity(0.12), lineWidth: 1))
             }
+            Picker("Palette", selection: $palette) {
+                ForEach(Theme.paletteNames.indices, id: \.self) { Text(Theme.paletteNames[$0]).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
             HStack(spacing: 10) {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     Text(statusText).font(.caption).foregroundStyle(.secondary)

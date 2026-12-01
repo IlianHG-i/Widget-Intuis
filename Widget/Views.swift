@@ -138,7 +138,7 @@ struct GlassSlider: View {
 
     static let minT = 10.0, maxT = 25.0, step = 0.5
     private let knobW: CGFloat = 24, knobH: CGFloat = 12, trackW: CGFloat = 12
-    private let r: CGFloat = 2.5   // coins quasi droits : forme rectangulaire
+    private let r: CGFloat = 4   // coins doux mais forme rectangulaire
     private let values: [Double] = Array(stride(from: 25.0, through: 10.0, by: -0.5)) // haut -> bas
     private let gradient = Gradient(colors: stride(from: 10.0, through: 25.0, by: 1.0).map { Theme.color(for: $0) })
 
@@ -154,47 +154,59 @@ struct GlassSlider: View {
             let knobY = y(room.setpoint ?? Self.minT)
 
             ZStack(alignment: .topLeading) {
-                // Piste en verre
-                RoundedRectangle(cornerRadius: r).fill(Color.white.opacity(0.025))
-                    .overlay(RoundedRectangle(cornerRadius: r).stroke(
-                        LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.04), .white.opacity(0.18)],
-                                       startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
+                // Piste en verre : fond quasi transparent, bords fondus (pas de trait net)
+                RoundedRectangle(cornerRadius: r)
+                    .fill(LinearGradient(colors: [.white.opacity(0.07), .white.opacity(0.02)], startPoint: .leading, endPoint: .trailing))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: r)
+                            .stroke(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.03), .white.opacity(0.10)],
+                                                   startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
+                            .blur(radius: 1.2)
+                            .clipShape(RoundedRectangle(cornerRadius: r))
+                    )
                     .frame(width: trackW, height: H)
                     .position(x: 13, y: H / 2)
 
-                // Partie remplie : degrade bleu (froid) -> rouge (chaud), jusqu'a la poignee
+                // Remplissage : degrade bleu (froid) -> rouge (chaud), avec halo doux et bords adoucis
                 RoundedRectangle(cornerRadius: r - 1)
                     .fill(LinearGradient(gradient: gradient, startPoint: .bottom, endPoint: .top))
                     .frame(width: trackW - 3, height: H - 3)
-                    .mask(alignment: .bottom) { Rectangle().frame(height: max(H - knobY, 0)) }
+                    .mask(alignment: .bottom) {
+                        VStack(spacing: 0) {
+                            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 8)
+                            Rectangle()
+                        }
+                        .frame(height: max(H - knobY + 6, 0))
+                    }
                     .saturation(1.15)
                     .opacity(0.88)
-                    .overlay(alignment: .leading) {
-                        // reflet de verre sur le bord gauche
-                        Rectangle().fill(LinearGradient(colors: [.white.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: 2.5).mask(alignment: .bottom) { Rectangle().frame(height: max(H - knobY, 0)) }
-                    }
+                    .blur(radius: 0.5)
+                    .shadow(color: Theme.color(for: room.setpoint ?? Self.minT).opacity(0.45), radius: 4)
                     .position(x: 13, y: H / 2)
 
-                // Temperature mesuree
+                // Temperature mesuree : petit repere doux
                 if let m = room.measured {
-                    Rectangle().fill(.white).frame(width: 7, height: 2)
-                        .shadow(color: .black.opacity(0.6), radius: 1)
+                    RoundedRectangle(cornerRadius: 1).fill(.white.opacity(0.9)).frame(width: 7, height: 2)
+                        .shadow(color: .white.opacity(0.5), radius: 2)
                         .position(x: 13 + trackW / 2 + 3, y: y(m))
                 }
 
-                // Poignee de verre rectangulaire, avec stries
+                // Poignee de verre rectangulaire, contours fondus
                 RoundedRectangle(cornerRadius: r)
-                    .fill(LinearGradient(colors: [.white.opacity(0.26), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom))
-                    .overlay(RoundedRectangle(cornerRadius: r).stroke(
-                        LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.15)],
-                                       startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
+                    .fill(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: r)
+                            .stroke(LinearGradient(colors: [.white.opacity(0.65), .white.opacity(0.10)],
+                                                   startPoint: .top, endPoint: .bottom), lineWidth: 1.2)
+                            .blur(radius: 0.7)
+                            .clipShape(RoundedRectangle(cornerRadius: r))
+                    )
                     .overlay(VStack(spacing: 1.5) {
                         ForEach(0..<3, id: \.self) { _ in
-                            Rectangle().fill(Theme.color(for: room.setpoint ?? Self.minT).opacity(0.8)).frame(width: 12, height: 1)
+                            Capsule().fill(Theme.color(for: room.setpoint ?? Self.minT).opacity(0.75)).frame(width: 11, height: 1)
                         }
                     })
-                    .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
+                    .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
                     .frame(width: knobW, height: knobH)
                     .position(x: 13, y: knobY)
 

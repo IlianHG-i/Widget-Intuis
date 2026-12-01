@@ -182,6 +182,12 @@ actor IntuisClient {
         try await setState(homeId: homeId, ["rooms": [["id": roomId, "therm_setpoint_mode": "home"]]])
     }
 
+    /// Plusieurs pieces repartent sur le planning.
+    func roomsBackToSchedule(homeId: String, roomIds: [String]) async throws {
+        guard !roomIds.isEmpty else { return }
+        try await setState(homeId: homeId, ["rooms": roomIds.map { ["id": $0, "therm_setpoint_mode": "home"] }])
+    }
+
     /// Mode global : "schedule", "away", "hg".
     func setThermMode(homeId: String, mode: String) async throws {
         try await setState(homeId: homeId, ["therm_mode": mode])

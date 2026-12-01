@@ -63,8 +63,13 @@ enum Actions {
     }
 
     static func setMode(_ mode: String) async {
-        await run(optimistic: { $0.thermMode = mode }, call: { s in
+        let manual = (Store.shared.snapshot?.rooms ?? []).filter { $0.mode == "manual" }.map(\.id)
+        await run(optimistic: { s in
+            s.thermMode = mode
+            if mode == "schedule" { for i in s.rooms.indices where manual.contains(s.rooms[i].id) { s.rooms[i].mode = "home" } }
+        }, call: { s in
             try await IntuisClient.shared.setThermMode(homeId: s.homeId, mode: mode)
+            if mode == "schedule" { try await IntuisClient.shared.roomsBackToSchedule(homeId: s.homeId, roomIds: manual) }
         })
     }
 }

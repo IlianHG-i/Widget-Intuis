@@ -34,7 +34,7 @@ struct IntuisWidget: Widget {
         }
         .configurationDisplayName("Radiateurs Intuis")
         .description("Température par pièce, curseurs de consigne et modes du planning.")
-        .supportedFamilies([.systemLarge, .systemExtraLarge])
+        .supportedFamilies([.systemMedium])
     }
 }
 

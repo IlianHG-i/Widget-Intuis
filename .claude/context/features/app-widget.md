@@ -2,8 +2,8 @@
 
 ## Objectif
 App macOS + widget bureau (WidgetKit) pour piloter les radiateurs Intuis Connect.
-- Onglet "Actuellement" : un curseur vertical par piece (bleu en bas / rouge en haut), temperature mesuree, +/- 0.5 deg.
-- Onglet "Planning" : modes globaux (planning / absent / hors-gel), zones applicables, retour au planning par piece.
+- Widget taille MOYENNE uniquement (systemMedium). Onglet "Actuellement" : un curseur vertical par piece (bleu en bas / rouge en haut) a cote de la temperature mesuree, +/- 0.5 deg.
+- Onglet "Planning" : modes globaux (planning / absent / hors-gel), grille de zones applicables ; "Planning" remet aussi les pieces manuelles sur le planning.
 
 ## Decisions
 - API : https://app.muller-intuitiv.net, OAuth2 password grant (scopes read_muller write_muller), endpoints Netatmo Energy (homesdata, homestatus, setstate).

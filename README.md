@@ -72,6 +72,14 @@ The client id and secret are those of the official mobile app: they are not prov
 
 > ⚠️ **Security.** Your credentials are read from `.env` **at build time** and embedded in the app (file `Shared/Config.generated.swift`, ignored by git). **Never** share the built app, and never commit `.env`.
 
+## Statistics
+
+The app records the state of every room in a CSV file (one row per room, at most every 5 minutes, or as soon as a setpoint or mode changes). Menu bar → **Statistiques…** opens charts over 1 h / 24 h / 7 days / 30 days: temperatures (measured, setpoint, outdoor), modes per room (schedule zone, manual, away, frost protection) and estimated heating time per day.
+
+- File: `~/Library/Containers/com.ilianhg.intuis/Data/Library/Application Support/Intuis/history.csv`
+- Columns: `timestamp,room_id,room,measured,setpoint,room_mode,heating,open_window,home_mode,zone,outdoor`
+- Recorded by the app only (not the WidgetKit widget), so keep the app running. Heating time is an estimate (setpoint above measured temperature): the API gives no energy data.
+
 ## Weekend mode
 
 The **Weekend** button has three states, one per click:

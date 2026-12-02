@@ -72,6 +72,14 @@ Le client id et le secret sont ceux de l'application mobile officielle : ils ne 
 
 > ⚠️ **Sécurité.** Tes identifiants sont lus dans `.env` **au moment de la compilation** et intégrés à l'application (fichier `Shared/Config.generated.swift`, ignoré par git). Ne partage **jamais** l'application compilée, et ne commite jamais `.env`.
 
+## Statistiques
+
+L'app note l'état de chaque pièce dans un fichier CSV (une ligne par pièce, au plus toutes les 5 minutes, ou dès qu'une consigne ou un mode change). Barre des menus → **Statistiques…** ouvre des graphiques sur 1 h / 24 h / 7 jours / 30 jours : températures (mesurée, consigne, extérieure), modes par pièce (zone du planning, manuel, absent, hors-gel) et temps de chauffe estimé par jour.
+
+- Fichier : `~/Library/Containers/com.ilianhg.intuis/Data/Library/Application Support/Intuis/history.csv`
+- Colonnes : `timestamp,room_id,room,measured,setpoint,room_mode,heating,open_window,home_mode,zone,outdoor`
+- Enregistré par l'app uniquement (pas par le widget WidgetKit) : laisse-la tourner. Le temps de chauffe est une estimation (consigne au-dessus de la mesure) : l'API ne donne aucune donnée d'énergie.
+
 ## Le mode Weekend
 
 Le bouton **Weekend** a trois états, à chaque clic :

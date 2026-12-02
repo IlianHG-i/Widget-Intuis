@@ -34,6 +34,11 @@ struct StatsView: View {
     @State private var rooms: [String] = []
     @State private var byRoom: [String: [Sample]] = [:]
     @State private var source = "Local"
+    /// Consommation (API Intuis) : lue au plus toutes les 5 min, et tout de suite quand la période change.
+    @State private var energy: [EnergyBucket] = []
+    @State private var energyError: String?
+    @State private var energyPeriod: Period?
+    @State private var energyFetchedAt = Date.distantPast
     @State private var showServer = false
     @State private var srvURL = ""
     @State private var srvKey = ""
@@ -57,6 +62,7 @@ struct StatsView: View {
                         empty
                     } else {
                         kpis
+                        EnergyCards(buckets: energy, failure: energyError, period: period, rooms: rooms, roomColor: roomColor)
                         temperatureCard
                         modesCard
                         heatingCard
@@ -76,6 +82,7 @@ struct StatsView: View {
 
     /// Serveur de stats s'il est configure (repli sur le CSV local s'il est injoignable), sinon CSV local.
     private func reload() {
+        reloadEnergy()
         let since = Date().addingTimeInterval(-period.interval)
         // Lecture et analyse du CSV hors du fil principal (30 jours = des dizaines de milliers de lignes) :
         // sinon toute l'interface se fige a chaque actualisation.
@@ -89,6 +96,37 @@ struct StatsView: View {
             }
             let local = await Task.detached(priority: .userInitiated) { StatsLog.load(since: since) }.value
             apply(local, source: remote ? "Local · serveur injoignable" : "Local")
+        }
+    }
+
+    /// Consommation sur la période : pas de 30 min (1 h), 1 h (24 h) ou 1 jour (7 et 30 jours).
+    private func reloadEnergy() {
+        let periodChanged = energyPeriod != period
+        guard periodChanged || Date().timeIntervalSince(energyFetchedAt) > 300 else { return }
+        if periodChanged { energy = [] }
+        energyPeriod = period
+        energyFetchedAt = Date()
+        let scale: EnergyScale = period == .hour ? .halfHour : (period == .day ? .hour : .day)
+        let now = Date()
+        let from: Date
+        switch period {
+        case .hour: from = now.addingTimeInterval(-3600)
+        case .day: from = now.addingTimeInterval(-23 * 3600)
+        case .week: from = Calendar.current.date(byAdding: .day, value: -6, to: now) ?? now
+        case .month: from = Calendar.current.date(byAdding: .day, value: -29, to: now) ?? now
+        }
+        let since = scale.alignedStart(from)
+        let requested = period
+        Task {
+            do {
+                let data = try await IntuisClient.shared.fetchEnergy(since: since, scale: scale)
+                guard requested == period else { return }
+                if data != energy { energy = data }
+                if energyError != nil { energyError = nil }
+            } catch {
+                energyError = error.localizedDescription
+                energyFetchedAt = .distantPast   // on réessaie au prochain rafraîchissement
+            }
         }
     }
 

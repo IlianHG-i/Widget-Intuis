@@ -78,7 +78,7 @@ L'app note l'état de chaque pièce dans un fichier CSV (une ligne par pièce, a
 
 - Fichier : `~/Library/Containers/com.ilianhg.intuis/Data/Library/Application Support/Intuis/history.csv`
 - Colonnes : `timestamp,room_id,room,measured,setpoint,room_mode,heating,open_window,home_mode,zone,outdoor`
-- Enregistré par l'app uniquement (pas par le widget WidgetKit) : laisse-la tourner. Le temps de chauffe est une estimation (consigne au-dessus de la mesure) : l'API ne donne aucune donnée d'énergie.
+- Enregistré par l'app uniquement (pas par le widget WidgetKit) : laisse-la tourner. Le temps de chauffe est une estimation (consigne au-dessus de la mesure). La consommation électrique, elle, n'est pas estimée : elle est lue en direct sur le compte Intuis (kWh par pièce, heures pleines et creuses) et affichée dans les graphiques **Consommation**, avec les mêmes valeurs que l'app officielle.
 
 ## Le mode Weekend
 

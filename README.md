@@ -78,7 +78,7 @@ The app records the state of every room in a CSV file (one row per room, at most
 
 - File: `~/Library/Containers/com.ilianhg.intuis/Data/Library/Application Support/Intuis/history.csv`
 - Columns: `timestamp,room_id,room,measured,setpoint,room_mode,heating,open_window,home_mode,zone,outdoor`
-- Recorded by the app only (not the WidgetKit widget), so keep the app running. Heating time is an estimate (setpoint above measured temperature): the API gives no energy data.
+- Recorded by the app only (not the WidgetKit widget), so keep the app running. Heating time is an estimate (setpoint above measured temperature). Electricity consumption is not estimated: it is read live from the Intuis account (kWh per room, peak and off-peak hours) and shown in the **Consommation** charts, the same values as the official app.
 
 ## Weekend mode
 

@@ -20,7 +20,7 @@ enum EnergyScale: String {
 }
 
 /// Consommation electrique d'une piece sur une tranche de temps, en Wh, separee en heures pleines et creuses.
-struct EnergyBucket: Identifiable, Equatable {
+struct EnergyBucket: Identifiable, Equatable, Codable {
     let room: String
     let start: Date
     let end: Date

@@ -27,7 +27,7 @@ struct Provider: TimelineProvider {
 
     private func cachedEntry() -> IntuisEntry {
         IntuisEntry(date: Date(), snapshot: Store.shared.snapshot, tab: Store.shared.tab,
-                    error: Store.shared.lastError)
+                    error: Store.shared.lastError, energy: Store.shared.energy)
     }
 }
 

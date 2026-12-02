@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 import WidgetKit
 import AppIntents
 #if APP_TARGET
@@ -12,6 +13,8 @@ struct IntuisEntry: TimelineEntry {
     let snapshot: Snapshot?
     let tab: String
     let error: String?
+    /// Consommation d'hier et d'aujourd'hui (par heure), pour l'onglet ⚡.
+    var energy: [EnergyBucket] = []
 }
 
 // MARK: - Vue principale (taille moyenne)
@@ -26,8 +29,10 @@ struct IntuisWidgetView: View {
             if let snap = entry.snapshot {
                 if entry.tab == "planning" {
                     PlanningView(snap: snap)
+                } else if entry.tab == "energy" {
+                    EnergyView(buckets: entry.energy, now: entry.date)
                 } else {
-                    NowView(snap: snap)
+                    NowView(snap: snap, energy: entry.energy, now: entry.date)
                 }
             } else {
                 Spacer()
@@ -48,15 +53,25 @@ struct TopBar: View {
     private var ink: Ink { Ink(scheme) }
 
     var body: some View {
+        // Trois onglets + reset + actualiser : si la place manque, on retire l'info (zone / exterieur) plutot que de tronquer.
+        ViewThatFits(in: .horizontal) {
+            bar(showInfo: true)
+            bar(showInfo: false)
+        }
+        .frame(height: 22)
+    }
+
+    private func bar(showInfo: Bool) -> some View {
         HStack(spacing: 5) {
             tabButton("Actuellement", tab: "now")
             tabButton("Planning", tab: "planning")
+            tabButton(icon: "bolt.fill", tab: "energy")
             Spacer(minLength: 2)
             if let e = entry.error, entry.snapshot != nil {
                 Text(e).font(.system(size: 8)).foregroundStyle(.orange).lineLimit(1).frame(maxWidth: 55)
-            } else if entry.tab == "planning", let z = entry.snapshot?.currentZone() {
+            } else if showInfo, entry.tab == "planning", let z = entry.snapshot?.currentZone() {
                 Text(z.name).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
-            } else if let o = entry.snapshot?.outdoorTemp {
+            } else if showInfo, entry.tab != "energy", let o = entry.snapshot?.outdoorTemp {
                 Label(fmt(o), systemImage: "thermometer.sun")
                     .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
             }
@@ -66,7 +81,6 @@ struct TopBar: View {
                     .foregroundStyle(.secondary).frame(width: 18, height: 18)
             }.buttonStyle(.plain)
         }
-        .frame(height: 22)
     }
 
     /// Reset : supprime les valeurs mises a la main, retour aux valeurs du planning.
@@ -81,15 +95,105 @@ struct TopBar: View {
         }.buttonStyle(.plain)
     }
 
-    private func tabButton(_ title: String, tab: String) -> some View {
+    private func tabButton(_ title: String? = nil, icon: String? = nil, tab: String) -> some View {
         let active = entry.tab == tab
         return Button(intent: SelectTabIntent(tab: tab)) {
-            Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(Capsule().fill(active ? ink.text.opacity(0.95) : ink.tint(0.10)))
-                .foregroundStyle(active ? ink.onText : ink.text.opacity(0.75))
+            Group {
+                if let title { Text(title) } else if let icon { Image(systemName: icon) }
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .padding(.horizontal, title == nil ? 8 : 10).padding(.vertical, 4)
+            .background(Capsule().fill(active ? ink.text.opacity(0.95) : ink.tint(0.10)))
+            .foregroundStyle(active ? ink.onText : ink.text.opacity(0.75))
         }.buttonStyle(.plain)
+    }
+}
+
+// MARK: - Onglet ⚡ : consommation
+
+/// Consommation electrique (valeurs Intuis) : aujourd'hui, hier, part d'heures creuses et barres heure par heure sur 24 h.
+struct EnergyView: View {
+    let buckets: [EnergyBucket]
+    let now: Date
+    @Environment(\.colorScheme) private var scheme
+
+    private static let peak = Color(red: 1.0, green: 0.54, blue: 0.0)
+    private static let offPeak = Color(red: 0.30, green: 0.49, blue: 1.0)
+
+    private struct Hour: Identifiable {
+        let start: Date
+        let peakKWh: Double
+        let offPeakKWh: Double
+        var id: Date { start }
+    }
+
+    private func kwh(_ v: Double) -> String { String(format: v < 10 ? "%.1f" : "%.0f", v) }
+
+    var body: some View {
+        let ink = Ink(scheme)
+        let midnight = Calendar.current.startOfDay(for: now)
+        let today = buckets.filter { $0.start >= midnight }
+        let yesterday = buckets.filter { $0.start < midnight && $0.start >= midnight.addingTimeInterval(-86_400) }
+        let todayKWh = today.reduce(0) { $0 + $1.totalWh } / 1000
+        let yesterdayKWh = yesterday.reduce(0) { $0 + $1.totalWh } / 1000
+        let offShare = todayKWh > 0 ? today.reduce(0) { $0 + $1.offPeakWh } / 1000 / todayKWh : 0
+
+        if buckets.isEmpty {
+            VStack { Spacer(); Text("Consommation en cours de chargement…").font(.caption2).foregroundStyle(.secondary); Spacer() }
+                .frame(maxWidth: .infinity)
+        } else {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Aujourd'hui").font(.system(size: 9, weight: .semibold)).foregroundStyle(ink.text.opacity(0.6))
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(kwh(todayKWh)).font(.system(size: 30, weight: .bold, design: .rounded))
+                        Text("kWh").font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.text.opacity(0.6))
+                    }
+                    .minimumScaleFactor(0.6).lineLimit(1)
+                    Text("Hier \(kwh(yesterdayKWh)) kWh").font(.system(size: 10, weight: .medium)).foregroundStyle(ink.text.opacity(0.7))
+                    Spacer(minLength: 0)
+                    HStack(spacing: 4) {
+                        Circle().fill(Self.offPeak).frame(width: 6, height: 6)
+                        Text("\(Int((offShare * 100).rounded())) % heures creuses").font(.system(size: 9)).foregroundStyle(ink.text.opacity(0.6))
+                    }
+                }
+                .frame(width: 112, alignment: .leading)
+
+                chart(now: now)
+            }
+            .frame(maxHeight: .infinity)
+        }
+    }
+
+    /// 24 dernieres heures, une barre par heure (orange : heures pleines, bleu : heures creuses), toutes pieces confondues.
+    private func chart(now: Date) -> some View {
+        let ink = Ink(scheme)
+        let hourStart = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 3600).rounded(.down) * 3600)
+        let from = hourStart.addingTimeInterval(-23 * 3600)
+        let byHour = Dictionary(grouping: buckets.filter { $0.start >= from }, by: \.start)
+        let hours = byHour.keys.sorted().map { s in
+            Hour(start: s, peakKWh: byHour[s]!.reduce(0) { $0 + $1.peakWh } / 1000,
+                 offPeakKWh: byHour[s]!.reduce(0) { $0 + $1.offPeakWh } / 1000)
+        }
+        // Reperes toutes les 6 h pleines (0, 6, 12, 18) plutot que 6 h apres le debut de la fenetre
+        let ticks = (0...24).map { from.addingTimeInterval(Double($0) * 3600) }
+            .filter { Calendar.current.component(.hour, from: $0) % 6 == 0 && $0 < hourStart.addingTimeInterval(-2 * 3600) }
+        return Chart {
+            ForEach(hours) { h in
+                BarMark(x: .value("Heure", h.start, unit: .hour), y: .value("kWh", h.offPeakKWh))
+                    .foregroundStyle(Self.offPeak)
+                BarMark(x: .value("Heure", h.start, unit: .hour), y: .value("kWh", h.peakKWh))
+                    .foregroundStyle(Self.peak)
+            }
+        }
+        .chartXScale(domain: from...hourStart.addingTimeInterval(3600))
+        .chartYAxis(.hidden)
+        .chartXAxis {
+            AxisMarks(values: ticks) { _ in
+                AxisValueLabel(format: .dateTime.hour(), anchor: .top)
+                    .font(.system(size: 8)).foregroundStyle(ink.text.opacity(0.55))
+            }
+        }
     }
 }
 
@@ -97,11 +201,21 @@ struct TopBar: View {
 
 struct NowView: View {
     let snap: Snapshot
+    /// Consommation d'hier et d'aujourd'hui : on affiche celle du jour sous chaque radiateur.
+    var energy: [EnergyBucket] = []
+    var now: Date = Date()
 
     var body: some View {
+        let midnight = Calendar.current.startOfDay(for: now)
+        let today = energy.filter { $0.start >= midnight }
         HStack(alignment: .top, spacing: 8) {
             ForEach(snap.rooms) { room in
-                RoomColumn(room: room)
+                // nil tant qu'aucune consommation n'a ete lue (on n'affiche alors rien plutot qu'un faux 0)
+                let kwh: Double? = energy.isEmpty ? nil : today.filter { $0.room == room.name }.reduce(0) { $0 + $1.totalWh } / 1000
+                // Puissance du radiateur : sa pointe horaire sur la semaine (Wh sur 1 h = W). En dessous de 300 W
+                // on n'a jamais vu ce radiateur chauffer a fond : pas d'estimation.
+                let peak = energy.filter { $0.room == room.name }.map(\.totalWh).max() ?? 0
+                RoomColumn(room: room, todayKWh: kwh, ratedWatts: peak >= 300 ? peak : nil)
             }
         }
         .frame(maxHeight: .infinity)
@@ -110,6 +224,9 @@ struct NowView: View {
 
 struct RoomColumn: View {
     let room: Room
+    var todayKWh: Double? = nil
+    /// Puissance estimee du radiateur (W), deduite de l'historique.
+    var ratedWatts: Double? = nil
     @Environment(\.colorScheme) private var scheme
     /// Valeur en cours de glissement (app) : affichee tout de suite, avant meme l'envoi a Intuis.
     @State private var dragTemp: Double?
@@ -133,10 +250,33 @@ struct RoomColumn: View {
                     .foregroundStyle(Theme.textColor(for: shown ?? 19, scheme))
                 Text(dragTemp != nil ? "Réglage…" : (room.mode == "home" ? "Planning" : (room.mode == "manual" ? "Manuel" : room.mode)))
                     .font(.system(size: 9)).foregroundStyle(.secondary)
+                if let k = todayKWh {
+                    // En direct : le radiateur chauffe-t-il maintenant ? (l'API n'a pas de puissance instantanee,
+                    // ses mesures ont 45 a 60 min de retard : on estime avec la puissance habituelle du radiateur)
+                    let heating = room.isHeating
+                    HStack(spacing: 2) {
+                        Image(systemName: "bolt.fill").font(.system(size: 8))
+                        Text(powerText(heating: heating)).font(.system(size: 10, weight: .semibold, design: .rounded))
+                    }
+                    .foregroundStyle(heating ? Color.orange : Ink(scheme).text.opacity(0.5))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    Text(String(format: "%.1f kWh auj.", k))
+                        .font(.system(size: 9)).foregroundStyle(Ink(scheme).text.opacity(0.6))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+extension RoomColumn {
+    /// "0 W" a l'arret, "≈ 1.3 kW" quand ca chauffe (estimation), "chauffe" si la puissance n'est pas encore connue.
+    fileprivate func powerText(heating: Bool) -> String {
+        guard heating else { return "0 W" }
+        guard let w = ratedWatts else { return "chauffe" }
+        return w >= 1000 ? String(format: "≈ %.1f kW", w / 1000) : "≈ \(Int((w / 50).rounded()) * 50) W"
     }
 }
 

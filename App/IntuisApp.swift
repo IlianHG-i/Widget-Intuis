@@ -113,7 +113,8 @@ struct DesktopRoot: View {
         // Toutes les 30 s seulement : fait avancer l'heure (trait « maintenant » du planning, fin des mode manuels)
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
             IntuisWidgetView(entry: IntuisEntry(date: ctx.date, snapshot: Store.shared.snapshot,
-                                                tab: Store.shared.tab, error: Store.shared.lastError))
+                                                tab: Store.shared.tab, error: Store.shared.lastError,
+                                                energy: Store.shared.energy))
                 .id(palette)   // redessin complet quand la palette change
                 .padding(16)
                 .frame(width: 344, height: 164)

@@ -31,7 +31,28 @@ final class Store {
         }
     }
 
-    /// "now" ou "planning"
+    /// Dernier releve de consommation (hier et aujourd'hui, par heure) et son heure de lecture.
+    struct EnergyCache: Codable {
+        var fetchedAt: Date
+        var buckets: [EnergyBucket]
+    }
+
+    var energyCache: EnergyCache? {
+        get {
+            guard let data = d.data(forKey: "energy") else { return nil }
+            let dec = JSONDecoder(); dec.dateDecodingStrategy = .secondsSince1970
+            return try? dec.decode(EnergyCache.self, from: data)
+        }
+        set {
+            let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
+            d.set(newValue.flatMap { try? enc.encode($0) }, forKey: "energy")
+            changed()
+        }
+    }
+
+    var energy: [EnergyBucket] { energyCache?.buckets ?? [] }
+
+    /// "now", "planning" ou "energy"
     var tab: String {
         get { d.string(forKey: "tab") ?? "now" }
         set { d.set(newValue, forKey: "tab"); changed() }

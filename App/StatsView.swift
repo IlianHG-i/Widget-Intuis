@@ -55,7 +55,6 @@ struct StatsView: View {
                     } else {
                         kpis
                         temperatureCard
-                        outdoorCard
                         modesCard
                         heatingCard
                         InsightsView(samples: samples, period: period, rooms: rooms, roomColor: roomColor)
@@ -81,15 +80,21 @@ struct StatsView: View {
         Task {
             if remote {
                 do {
-                    let s = try await StatsRemote.load(since: since)
-                    samples = s; source = "Serveur"
+                    apply(try await StatsRemote.load(since: since), source: "Serveur")
                     return
                 } catch {}
             }
             let local = await Task.detached(priority: .userInitiated) { StatsLog.load(since: since) }.value
-            samples = local
-            source = remote ? "Local · serveur injoignable" : "Local"
+            apply(local, source: remote ? "Local · serveur injoignable" : "Local")
         }
+    }
+
+    /// Ne remplace les donnees que si elles ont change : sinon toutes les cartes seraient redessinees pour rien.
+    private func apply(_ new: [Sample], source newSource: String) {
+        if new.count != samples.count || new.first?.date != samples.first?.date || new.last?.date != samples.last?.date {
+            samples = new
+        }
+        if source != newSource { source = newSource }
     }
 
     // MARK: Reglages du serveur
@@ -420,64 +425,6 @@ struct StatsView: View {
             .frame(height: 280)
             }
           }
-        }
-    }
-
-    // MARK: Exterieur
-
-    private var outdoorCard: some View {
-        let pts = outdoorPoints
-        let vals = pts.map(\.value)
-        let sky = hex(0x7DD3FC)
-        let lo = (vals.min() ?? 0) - 1, hi = (vals.max() ?? 10) + 1
-        let subtitle = vals.isEmpty
-            ? "Pas encore de relevé extérieur sur cette période"
-            : String(format: "↓ %.1f°   ↑ %.1f°   moy. %.1f°", vals.min()!, vals.max()!, vals.reduce(0, +) / Double(vals.count))
-        return card("Température extérieure", subtitle) {
-            if pts.isEmpty {
-                Text("Les relevés extérieurs sont enregistrés à chaque actualisation, ils arrivent 🌤️")
-                    .font(.system(size: 13, design: .rounded)).foregroundStyle(.white.opacity(0.5))
-                    .frame(maxWidth: .infinity, minHeight: 100)
-            } else {
-                Hover { selection in
-                    Chart {
-                        ForEach(pts) { p in
-                            AreaMark(x: .value("Heure", p.date), yStart: .value("min", lo), yEnd: .value("°C", p.value), series: .value("s", "a" + p.series))
-                                .interpolationMethod(.catmullRom)
-                                .foregroundStyle(LinearGradient(colors: [sky.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom))
-                        }
-                        ForEach(pts) { p in
-                            LineMark(x: .value("Heure", p.date), y: .value("°C", p.value), series: .value("s", p.series))
-                                .interpolationMethod(.catmullRom)
-                                .foregroundStyle(sky)
-                                .lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
-                                .shadow(color: sky.opacity(0.8), radius: 6)
-                        }
-                        if let sel = selection.wrappedValue,
-                           let near = pts.min(by: { abs($0.date.timeIntervalSince(sel)) < abs($1.date.timeIntervalSince(sel)) }),
-                           abs(near.date.timeIntervalSince(sel)) < 3600 {
-                            RuleMark(x: .value("Sélection", near.date))
-                                .foregroundStyle(.white.opacity(0.3))
-                                .lineStyle(StrokeStyle(lineWidth: 1))
-                                .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                                    tipBox(near.date.formatted(.dateTime.weekday(.abbreviated).day().hour().minute()),
-                                           lines: [(sky, String(format: "Extérieur  %.1f°", near.value))])
-                                }
-                            PointMark(x: .value("Heure", near.date), y: .value("°C", near.value))
-                                .symbolSize(230).foregroundStyle(sky.opacity(0.28))
-                            PointMark(x: .value("Heure", near.date), y: .value("°C", near.value))
-                                .symbolSize(60).foregroundStyle(.white)
-                        }
-                    }
-                    .chartXSelection(value: selection)
-                    .transaction { $0.animation = nil }
-                    .chartXScale(domain: domain)
-                    .chartYScale(domain: lo...hi)
-                    .chartXAxis { axisX }
-                    .chartYAxis { axisY("°") }
-                    .frame(height: 200)
-                }
-            }
         }
     }
 

@@ -18,6 +18,7 @@ struct IntuisEntry: TimelineEntry {
 
 struct IntuisWidgetView: View {
     let entry: IntuisEntry
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: 6) {
@@ -35,7 +36,7 @@ struct IntuisWidgetView: View {
                 Spacer()
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Ink(scheme).text)
     }
 }
 
@@ -43,6 +44,8 @@ struct IntuisWidgetView: View {
 
 struct TopBar: View {
     let entry: IntuisEntry
+    @Environment(\.colorScheme) private var scheme
+    private var ink: Ink { Ink(scheme) }
 
     var body: some View {
         HStack(spacing: 5) {
@@ -73,8 +76,8 @@ struct TopBar: View {
             Label("Reset", systemImage: "arrow.uturn.backward")
                 .font(.system(size: 10, weight: .semibold))
                 .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(dirty ? 0.20 : 0.07)))
-                .foregroundStyle(Color.white.opacity(dirty ? 0.95 : 0.4))
+                .background(RoundedRectangle(cornerRadius: 5).fill(ink.tint(dirty ? 0.20 : 0.07)))
+                .foregroundStyle(ink.text.opacity(dirty ? 0.95 : 0.4))
         }.buttonStyle(.plain)
     }
 
@@ -84,8 +87,8 @@ struct TopBar: View {
             Text(title)
                 .font(.system(size: 11, weight: .semibold))
                 .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(Capsule().fill(active ? Color.white.opacity(0.95) : Color.white.opacity(0.10)))
-                .foregroundStyle(active ? Color.black : Color.white.opacity(0.75))
+                .background(Capsule().fill(active ? ink.text.opacity(0.95) : ink.tint(0.10)))
+                .foregroundStyle(active ? ink.onText : ink.text.opacity(0.75))
         }.buttonStyle(.plain)
     }
 }
@@ -107,6 +110,7 @@ struct NowView: View {
 
 struct RoomColumn: View {
     let room: Room
+    @Environment(\.colorScheme) private var scheme
     /// Valeur en cours de glissement (app) : affichee tout de suite, avant meme l'envoi a Intuis.
     @State private var dragTemp: Double?
 
@@ -117,7 +121,7 @@ struct RoomColumn: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(room.name)
                     .font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(Ink(scheme).text.opacity(0.85))
                 HStack(spacing: 2) {
                     Text(fmt(room.measured)).font(.system(size: 21, weight: .bold, design: .rounded))
                     if room.isHeating { Image(systemName: "flame.fill").font(.system(size: 9)).foregroundStyle(.orange) }
@@ -126,7 +130,7 @@ struct RoomColumn: View {
                 .minimumScaleFactor(0.6).lineLimit(1)
                 Text("→ \(fmt(shown))")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.color(for: shown ?? 19))
+                    .foregroundStyle(Theme.textColor(for: shown ?? 19, scheme))
                 Text(dragTemp != nil ? "Réglage…" : (room.mode == "home" ? "Planning" : (room.mode == "manual" ? "Manuel" : room.mode)))
                     .font(.system(size: 9)).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
@@ -143,6 +147,7 @@ struct RoomColumn: View {
 struct GlassSlider: View {
     let room: Room
     @Binding var dragTemp: Double?
+    @Environment(\.colorScheme) private var scheme
 
     static let minT = 10.0, maxT = 25.0, step = 0.5
     private let knobW: CGFloat = 24, knobH: CGFloat = 12, trackW: CGFloat = 12
@@ -168,14 +173,16 @@ struct GlassSlider: View {
                 return knobH / 2 + CGFloat((Self.maxT - c) / Self.step + 0.5) * L / CGFloat(n)
             }
             let knobY = y(sp ?? Self.minT)
+            let ink = Ink(scheme)
+            let dark = ink.isDark
 
             ZStack(alignment: .topLeading) {
                 // Piste en verre : fond quasi transparent, bords fondus (pas de trait net)
                 RoundedRectangle(cornerRadius: r)
-                    .fill(LinearGradient(colors: [.white.opacity(0.07), .white.opacity(0.02)], startPoint: .leading, endPoint: .trailing))
+                    .fill(LinearGradient(colors: [ink.tint(dark ? 0.07 : 0.10), ink.tint(dark ? 0.02 : 0.04)], startPoint: .leading, endPoint: .trailing))
                     .overlay(
                         RoundedRectangle(cornerRadius: r)
-                            .stroke(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.03), .white.opacity(0.10)],
+                            .stroke(LinearGradient(colors: [ink.tint(dark ? 0.22 : 0.30), ink.tint(0.03), ink.tint(dark ? 0.10 : 0.16)],
                                                    startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
                             .blur(radius: 1.2)
                             .clipShape(RoundedRectangle(cornerRadius: r))
@@ -202,27 +209,28 @@ struct GlassSlider: View {
 
                 // Temperature mesuree : petit repere doux
                 if let m = room.measured {
-                    RoundedRectangle(cornerRadius: 1).fill(.white.opacity(0.9)).frame(width: 7, height: 2)
-                        .shadow(color: .white.opacity(0.5), radius: 2)
+                    RoundedRectangle(cornerRadius: 1).fill(ink.text.opacity(0.9)).frame(width: 7, height: 2)
+                        .shadow(color: ink.text.opacity(dark ? 0.5 : 0.25), radius: 2)
                         .position(x: 13 + trackW / 2 + 3, y: y(m))
                 }
 
                 // Poignee de verre rectangulaire, contours fondus
                 RoundedRectangle(cornerRadius: r)
-                    .fill(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom))
+                    .fill(LinearGradient(colors: dark ? [.white.opacity(0.28), .white.opacity(0.06)] : [.white.opacity(0.98), .white.opacity(0.70)],
+                                         startPoint: .top, endPoint: .bottom))
                     .overlay(
                         RoundedRectangle(cornerRadius: r)
-                            .stroke(LinearGradient(colors: [.white.opacity(0.65), .white.opacity(0.10)],
+                            .stroke(LinearGradient(colors: dark ? [.white.opacity(0.65), .white.opacity(0.10)] : [.black.opacity(0.30), .black.opacity(0.08)],
                                                    startPoint: .top, endPoint: .bottom), lineWidth: 1.2)
                             .blur(radius: 0.7)
                             .clipShape(RoundedRectangle(cornerRadius: r))
                     )
                     .overlay(VStack(spacing: 1.5) {
                         ForEach(0..<3, id: \.self) { _ in
-                            Capsule().fill(Theme.color(for: sp ?? Self.minT).opacity(0.75)).frame(width: 11, height: 1)
+                            Capsule().fill(Theme.textColor(for: sp ?? Self.minT, scheme).opacity(0.85)).frame(width: 11, height: 1)
                         }
                     })
-                    .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                    .shadow(color: .black.opacity(dark ? 0.25 : 0.22), radius: 3, y: 1)
                     .frame(width: knobW, height: knobH)
                     .position(x: 13, y: knobY)
 
@@ -268,6 +276,7 @@ struct GlassSlider: View {
 
 struct PlanningView: View {
     let snap: Snapshot
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -338,8 +347,8 @@ struct PlanningView: View {
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 8)
-            .fill(active ? Color.accentColor : Color.white.opacity(0.10)))
-        .foregroundStyle(.white)
+            .fill(active ? Color.accentColor : Ink(scheme).tint(0.10)))
+        .foregroundStyle(active ? Color.white : Ink(scheme).text)
     }
 }
 
@@ -350,6 +359,7 @@ func zoneColor(_ rank: Double) -> Color { Theme.color(for: 10 + 15 * rank) }
 /// Le trait blanc = maintenant (sur la ligne du jour en cours).
 struct WeekTimetable: View {
     let snap: Snapshot
+    @Environment(\.colorScheme) private var scheme
     private static let days = ["L", "M", "M", "J", "V", "S", "D"]
 
     var body: some View {
@@ -361,7 +371,7 @@ struct WeekTimetable: View {
                 HStack(spacing: 4) {
                     Text(Self.days[d])
                         .font(.system(size: 8, weight: d == pos.day ? .heavy : .regular))
-                        .foregroundStyle(d == pos.day ? .white : .white.opacity(0.55))
+                        .foregroundStyle(d == pos.day ? Ink(scheme).text : Ink(scheme).text.opacity(0.55))
                         .frame(width: 8)
                     GeometryReader { geo in
                         let W = geo.size.width
@@ -372,8 +382,8 @@ struct WeekTimetable: View {
                                     .offset(x: W * seg.start)
                             }
                             if d == pos.day {
-                                Rectangle().fill(.white).frame(width: 1.5)
-                                    .shadow(color: .black.opacity(0.6), radius: 1)
+                                Rectangle().fill(Ink(scheme).text).frame(width: 1.5)
+                                    .shadow(color: Ink(scheme).onText.opacity(0.6), radius: 1)
                                     .offset(x: W * nowFrac - 0.75)
                             }
                         }

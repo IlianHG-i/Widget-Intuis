@@ -25,6 +25,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Intuis
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_PREVIEWS: NO
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APP_TARGET"
         INFOPLIST_KEY_LSUIElement: YES

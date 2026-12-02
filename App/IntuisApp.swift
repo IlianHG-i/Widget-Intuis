@@ -104,9 +104,13 @@ final class DesktopController {
 struct DesktopRoot: View {
     @AppStorage("palette") private var palette = 1
     @AppStorage("locked") private var locked = true
+    /// Incremente a chaque ecriture du Store : redessin immediat, sans sondage 4 fois par seconde.
+    @State private var version = 0
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+        let _ = version
+        // Toutes les 30 s seulement : fait avancer l'heure (trait « maintenant » du planning, fin des mode manuels)
+        TimelineView(.periodic(from: .now, by: 30)) { ctx in
             IntuisWidgetView(entry: IntuisEntry(date: ctx.date, snapshot: Store.shared.snapshot,
                                                 tab: Store.shared.tab, error: Store.shared.lastError))
                 .id(palette)   // redessin complet quand la palette change
@@ -130,5 +134,6 @@ struct DesktopRoot: View {
                 }
         }
         .preferredColorScheme(.dark)
+        .onReceive(NotificationCenter.default.publisher(for: Store.didChange)) { _ in version += 1 }
     }
 }

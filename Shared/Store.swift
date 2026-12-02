@@ -5,27 +5,41 @@ final class Store {
     static let shared = Store()
     private let d = UserDefaults.standard
 
+    /// Publiee a chaque ecriture (releve, onglet, erreur) : le panneau du bureau se redessine alors, sans sondage.
+    static let didChange = Notification.Name("IntuisStoreDidChange")
+    private func changed() { NotificationCenter.default.post(name: Self.didChange, object: nil) }
+
+    // Le JSON du releve n'est decode que s'il a change (avant : a chaque image du panneau).
+    private let cacheLock = NSLock()
+    private var cachedData: Data?
+    private var cachedSnapshot: Snapshot?
+
     var snapshot: Snapshot? {
         get {
             guard let data = d.data(forKey: "snapshot") else { return nil }
+            cacheLock.lock(); defer { cacheLock.unlock() }
+            if let c = cachedSnapshot, cachedData == data { return c }
             let dec = JSONDecoder(); dec.dateDecodingStrategy = .secondsSince1970
-            return try? dec.decode(Snapshot.self, from: data)
+            let snap = try? dec.decode(Snapshot.self, from: data)
+            cachedData = data; cachedSnapshot = snap
+            return snap
         }
         set {
             let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
             d.set(newValue.flatMap { try? enc.encode($0) }, forKey: "snapshot")
+            changed()
         }
     }
 
     /// "now" ou "planning"
     var tab: String {
         get { d.string(forKey: "tab") ?? "now" }
-        set { d.set(newValue, forKey: "tab") }
+        set { d.set(newValue, forKey: "tab"); changed() }
     }
 
     var lastError: String? {
         get { d.string(forKey: "lastError") }
-        set { d.set(newValue, forKey: "lastError") }
+        set { d.set(newValue, forKey: "lastError"); changed() }
     }
 
     /// Tant que cette date n'est pas passee, le widget affiche l'etat local (optimiste) sans relire le serveur.

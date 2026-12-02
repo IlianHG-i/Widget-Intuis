@@ -51,7 +51,10 @@ enum StatsRemote {
     static func load(since: Date) async throws -> [Sample] {
         let r = try request("/history.csv", query: [URLQueryItem(name: "since", value: String(Int(since.timeIntervalSince1970)))])
         let data = try await run(r)
-        return StatsLog.samples(fromCSV: String(decoding: data, as: UTF8.self), since: since)
+        // Analyse hors du fil principal
+        return await Task.detached(priority: .userInitiated) {
+            StatsLog.samples(fromCSV: String(decoding: data, as: UTF8.self), since: since)
+        }.value
     }
 
     /// Verifie l'adresse et la cle (appel authentifie).

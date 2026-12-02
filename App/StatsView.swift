@@ -74,18 +74,20 @@ struct StatsView: View {
     /// Serveur de stats s'il est configure (repli sur le CSV local s'il est injoignable), sinon CSV local.
     private func reload() {
         let since = Date().addingTimeInterval(-period.interval)
-        guard StatsRemote.isConfigured else {
-            samples = StatsLog.load(since: since); source = "Local"
-            return
-        }
+        // Lecture et analyse du CSV hors du fil principal (30 jours = des dizaines de milliers de lignes) :
+        // sinon toute l'interface se fige a chaque actualisation.
+        let remote = StatsRemote.isConfigured
         Task {
-            do {
-                samples = try await StatsRemote.load(since: since)
-                source = "Serveur"
-            } catch {
-                samples = StatsLog.load(since: since)
-                source = "Local · serveur injoignable"
+            if remote {
+                do {
+                    let s = try await StatsRemote.load(since: since)
+                    samples = s; source = "Serveur"
+                    return
+                } catch {}
             }
+            let local = await Task.detached(priority: .userInitiated) { StatsLog.load(since: since) }.value
+            samples = local
+            source = remote ? "Local · serveur injoignable" : "Local"
         }
     }
 
@@ -285,6 +287,33 @@ struct StatsView: View {
                 out.append(Pt(date: s.date, room: room, value: v, series: "\(prefix)-\(room)-\(chunk)"))
             }
         }
+        return thin(out)
+    }
+
+    /// Nombre maximal de points par courbe : au-dela, l'ecran ne gagne rien et les graphiques saccadent.
+    private static let maxPointsPerSeries = 360
+
+    /// Reduit chaque courbe a ~360 points en moyennant par tranche de temps.
+    private func thin(_ pts: [Pt]) -> [Pt] {
+        let bucket = period.interval / Double(Self.maxPointsPerSeries)
+        guard bucket > 120, pts.count > Self.maxPointsPerSeries else { return pts }
+        var out: [Pt] = []
+        var cur: (key: String, slot: Int, sum: Double, n: Int, t: Double, room: String, series: String)?
+        func flush() {
+            guard let c = cur else { return }
+            out.append(Pt(date: Date(timeIntervalSince1970: c.t / Double(c.n)), room: c.room,
+                          value: c.sum / Double(c.n), series: c.series))
+        }
+        for p in pts {
+            let slot = Int(p.date.timeIntervalSince1970 / bucket)
+            if let c = cur, c.series == p.series, c.slot == slot {
+                cur = (c.key, c.slot, c.sum + p.value, c.n + 1, c.t + p.date.timeIntervalSince1970, c.room, c.series)
+            } else {
+                flush()
+                cur = (p.series, slot, p.value, 1, p.date.timeIntervalSince1970, p.room, p.series)
+            }
+        }
+        flush()
         return out
     }
 
@@ -298,7 +327,7 @@ struct StatsView: View {
             prev = s.date
             out.append(Pt(date: s.date, room: "Extérieur", value: s.outdoor!, series: "ext-\(chunk)"))
         }
-        return out
+        return thin(out)
     }
 
     private func nearest(_ room: String, to date: Date) -> Sample? {

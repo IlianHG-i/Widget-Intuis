@@ -127,7 +127,8 @@ actor IntuisClient {
                         measured: s["therm_measured_temperature"] as? Double,
                         setpoint: s["therm_setpoint_temperature"] as? Double,
                         mode: (s["therm_setpoint_mode"] as? String) ?? "home",
-                        endTime: end, openWindow: (s["open_window"] as? Bool) ?? false)
+                        endTime: end, openWindow: (s["open_window"] as? Bool) ?? false,
+                        presence: s["presence"] as? Bool, anticipating: s["anticipating"] as? Bool)
         }
 
         let schedules = (home["therm_schedules"] as? [[String: Any]]) ?? []
@@ -153,7 +154,32 @@ actor IntuisClient {
             thermMode: (home["therm_mode"] as? String) ?? "schedule",
             rooms: rooms, zones: zones, timetable: timetable, outdoorTemp: outdoor,
             defaultDuration: (home["therm_setpoint_default_duration"] as? Int) ?? 180,
-            fetchedAt: Date())
+            fetchedAt: Date(),
+            wifi: sModules.compactMap { $0["wifi_strength"] as? Int }.first)
+    }
+
+    // MARK: Consommation (Wh par piece, heures pleines et creuses)
+
+    /// Consommation electrique des radiateurs depuis `since` (aligne sur une frontiere de tranche par l'appelant).
+    func fetchEnergy(since: Date, scale: EnergyScale) async throws -> [EnergyBucket] {
+        let data = try await send(path: "api/homesdata", form: [:])
+        guard let home = ((data["body"] as? [String: Any])?["homes"] as? [[String: Any]])?.first,
+              let homeId = home["id"] as? String else { throw IntuisError.noHome }
+        var names: [String: String] = [:]
+        let items: [[String: Any]] = ((home["rooms"] as? [[String: Any]]) ?? []).compactMap { r in
+            guard let id = r["id"] as? String, let bridge = r["therm_relay"] as? String else { return nil }
+            names[id] = (r["name"] as? String) ?? id
+            return ["id": id, "bridge": bridge, "type": ["sum_energy_elec$1", "sum_energy_elec$2"]]
+        }
+        guard !items.isEmpty else { return [] }
+        let payload: [String: Any] = [
+            "home": ["id": homeId, "rooms": items],
+            "scale": scale.rawValue,
+            "date_begin": Int(since.timeIntervalSince1970),
+            "date_end": Int(Date().timeIntervalSince1970),
+        ]
+        let r = try await send(path: "api/gethomemeasure", json: payload)
+        return EnergyBucket.parse(r, names: names, scale: scale)
     }
 
     // MARK: Ecriture (endpoint setstate, JSON)

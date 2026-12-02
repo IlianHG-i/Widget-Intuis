@@ -35,7 +35,7 @@ struct IntuisWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "IntuisMediumWidget", provider: Provider()) { entry in
             IntuisWidgetView(entry: entry)
-                .containerBackground(for: .widget) { Theme.background }
+                .containerBackground(for: .widget) { WidgetBackground() }
         }
         .configurationDisplayName("Radiateurs Intuis")
         .description("Température par pièce, curseurs de consigne et modes du planning.")

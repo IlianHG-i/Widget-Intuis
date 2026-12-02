@@ -102,6 +102,7 @@ final class DesktopController {
 
 /// Meme vue que le widget (344x164), en direct.
 struct DesktopRoot: View {
+    @Environment(\.colorScheme) private var scheme
     @AppStorage("palette") private var palette = 1
     @AppStorage("locked") private var locked = true
     /// Incremente a chaque ecriture du Store : redessin immediat, sans sondage 4 fois par seconde.
@@ -116,16 +117,16 @@ struct DesktopRoot: View {
                 .id(palette)   // redessin complet quand la palette change
                 .padding(16)
                 .frame(width: 344, height: 164)
-                .background(Theme.background)
+                .background(WidgetBackground())
                 .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(Color.white.opacity(0.12), lineWidth: 1))
+                    .stroke(Ink(scheme).border, lineWidth: 1))
                 .overlay(alignment: .topTrailing) {
                     // Ancre : verrouille / deverrouille la position du panneau
                     Button { locked.toggle() } label: {
                         Image(systemName: locked ? "pin.fill" : "pin.slash")
                             .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(.white.opacity(locked ? 0.45 : 0.95))
+                            .foregroundStyle(Ink(scheme).text.opacity(locked ? 0.45 : 0.95))
                             .frame(width: 22, height: 22)
                             .contentShape(Rectangle())
                     }
@@ -133,7 +134,6 @@ struct DesktopRoot: View {
                     .padding(.top, 2).padding(.trailing, 12)
                 }
         }
-        .preferredColorScheme(.dark)
         .onReceive(NotificationCenter.default.publisher(for: Store.didChange)) { _ in version += 1 }
     }
 }

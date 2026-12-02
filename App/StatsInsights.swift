@@ -111,6 +111,7 @@ private struct EmptyNote: View {
 /// heures de chauffe, repartition des modes, chauffe selon le froid, refroidissement, presence, Wi-Fi.
 struct InsightsView: View {
     let samples: [Sample]
+    let byRoom: [String: [Sample]]
     let period: StatsView.Period
     let rooms: [String]
     let roomColor: (String) -> Color
@@ -124,7 +125,6 @@ struct InsightsView: View {
     private var xFormat: Date.FormatStyle {
         (period == .hour || period == .day) ? .dateTime.hour().minute() : .dateTime.weekday(.abbreviated).day()
     }
-    private var byRoom: [String: [Sample]] { Dictionary(grouping: samples, by: \.room) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -209,12 +209,6 @@ struct InsightsView: View {
 
     private var roomLegend: [(Color, String)] { rooms.map { (roomColor($0), $0) } }
 
-    private func nearest(_ pts: [P], _ room: String, to date: Date) -> P? {
-        let closest = pts.filter { $0.room == room }
-            .min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
-        return closest.flatMap { abs($0.date.timeIntervalSince(date)) < 3600 ? $0 : nil }
-    }
-
     // MARK: 1. Ecart a la consigne
 
     private var gapCard: some View {
@@ -223,6 +217,18 @@ struct InsightsView: View {
             guard let m = s.measured, let sp = s.setpoint else { return nil }
             return m - sp
         }, prefix: "g", filter: { ($0.setpoint ?? 0) >= 15 })
+        let perRoom = rooms.map { room in (room, pts.filter { $0.room == room }, roomColor(room)) }
+        let lookup: (Date) -> HoverInfo? = { date in
+            var lines: [(Color, String)] = []
+            var dots: [HoverDot] = []
+            for (room, rs, color) in perRoom {
+                guard let i = nearestIndex(rs, to: date, key: { $0.date }) else { continue }
+                lines.append((color, String(format: "%@  %+.1f°", room, rs[i].value)))
+                dots.append(HoverDot(x: rs[i].date, y: rs[i].value, color: color))
+            }
+            return lines.isEmpty ? nil : HoverInfo(x: date, title: date.formatted(.dateTime.weekday(.abbreviated).day().hour().minute()),
+                                                   lines: lines, dots: dots)
+        }
         return GlassCard(title: "Écart à la consigne",
                          subtitle: "Mesurée − consigne quand le chauffage est demandé (≥ 15 °). Au-dessus de 0 : plus chaud que voulu.") {
             if pts.isEmpty {
@@ -230,40 +236,22 @@ struct InsightsView: View {
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Legend(items: roomLegend)
-                    Hover { selection in
-                        Chart {
-                            RuleMark(y: .value("Consigne", 0))
-                                .foregroundStyle(.white.opacity(0.35)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                            ForEach(pts) { p in
-                                LineMark(x: .value("Heure", p.date), y: .value("Écart", p.value), series: .value("s", p.series))
-                                    .interpolationMethod(.catmullRom)
-                                    .foregroundStyle(roomColor(p.room))
-                                    .lineStyle(StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                                    .shadow(color: roomColor(p.room).opacity(0.7), radius: 5)
-                            }
-                            if let sel = selection.wrappedValue {
-                                RuleMark(x: .value("Sélection", sel)).foregroundStyle(.white.opacity(0.3))
-                                    .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                                        TipBox(title: sel.formatted(.dateTime.weekday(.abbreviated).day().hour().minute()),
-                                               lines: rooms.compactMap { r in
-                                                   nearest(pts, r, to: sel).map { (roomColor(r), String(format: "%@  %+.1f°", r, $0.value)) }
-                                               })
-                                    }
-                                ForEach(rooms, id: \.self) { r in
-                                    if let p = nearest(pts, r, to: sel) {
-                                        PointMark(x: .value("Heure", p.date), y: .value("Écart", p.value))
-                                            .symbolSize(60).foregroundStyle(.white)
-                                    }
-                                }
-                            }
+                    Chart {
+                        RuleMark(y: .value("Consigne", 0))
+                            .foregroundStyle(.white.opacity(0.35)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                        ForEach(pts) { p in
+                            LineMark(x: .value("Heure", p.date), y: .value("Écart", p.value), series: .value("s", p.series))
+                                .interpolationMethod(.catmullRom)
+                                .foregroundStyle(roomColor(p.room))
+                                .lineStyle(StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
+                                .shadow(color: roomColor(p.room).opacity(0.7), radius: 5)
                         }
-                        .chartXSelection(value: selection)
-                        .transaction { $0.animation = nil }
-                        .chartXScale(domain: domain)
-                        .chartXAxis { axisX }
-                        .chartYAxis { axisY("°") }
-                        .frame(height: 220)
                     }
+                    .chartXScale(domain: domain)
+                    .chartXAxis { axisX }
+                    .chartYAxis { axisY("°") }
+                    .chartOverlay { proxy in ChartHoverOverlay(proxy: proxy, lookup: lookup) }
+                    .frame(height: 220)
                 }
             }
         }
@@ -289,44 +277,37 @@ struct InsightsView: View {
         }
         pts = thin(pts)
         let accent = hex(0xFF8A00)
+        let shown = pts
+        let lookup: (Date) -> HoverInfo? = { date in
+            guard let i = nearestIndex(shown, to: date, key: { $0.date }) else { return nil }
+            return HoverInfo(x: shown[i].date, title: shown[i].date.formatted(.dateTime.weekday(.abbreviated).day().hour().minute()),
+                             lines: [(accent, String(format: "Écart  %+.1f°", shown[i].value))],
+                             dots: [HoverDot(y: shown[i].value, color: accent)])
+        }
         return GlassCard(title: "Intérieur − extérieur",
                          subtitle: "Écart entre la température moyenne des pièces et l'extérieur : plus il est grand, plus la maison tient la chaleur.") {
             if pts.isEmpty {
                 EmptyNote(text: "Pas encore de relevé extérieur sur cette période 🌤️")
             } else {
-                Hover { selection in
-                    Chart {
-                        ForEach(pts) { p in
-                            AreaMark(x: .value("Heure", p.date), y: .value("Écart", p.value), series: .value("s", "a" + p.series))
-                                .interpolationMethod(.catmullRom)
-                                .foregroundStyle(LinearGradient(colors: [accent.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom))
-                        }
-                        ForEach(pts) { p in
-                            LineMark(x: .value("Heure", p.date), y: .value("Écart", p.value), series: .value("s", p.series))
-                                .interpolationMethod(.catmullRom)
-                                .foregroundStyle(accent)
-                                .lineStyle(StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                                .shadow(color: accent.opacity(0.7), radius: 5)
-                        }
-                        if let sel = selection.wrappedValue,
-                           let near = pts.min(by: { abs($0.date.timeIntervalSince(sel)) < abs($1.date.timeIntervalSince(sel)) }),
-                           abs(near.date.timeIntervalSince(sel)) < 3600 {
-                            RuleMark(x: .value("Sélection", near.date)).foregroundStyle(.white.opacity(0.3))
-                                .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                                    TipBox(title: near.date.formatted(.dateTime.weekday(.abbreviated).day().hour().minute()),
-                                           lines: [(accent, String(format: "Écart  %+.1f°", near.value))])
-                                }
-                            PointMark(x: .value("Heure", near.date), y: .value("Écart", near.value))
-                                .symbolSize(60).foregroundStyle(.white)
-                        }
+                Chart {
+                    ForEach(pts) { p in
+                        AreaMark(x: .value("Heure", p.date), y: .value("Écart", p.value), series: .value("s", "a" + p.series))
+                            .interpolationMethod(.catmullRom)
+                            .foregroundStyle(LinearGradient(colors: [accent.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom))
                     }
-                    .chartXSelection(value: selection)
-                    .transaction { $0.animation = nil }
-                    .chartXScale(domain: domain)
-                    .chartXAxis { axisX }
-                    .chartYAxis { axisY("°") }
-                    .frame(height: 200)
+                    ForEach(pts) { p in
+                        LineMark(x: .value("Heure", p.date), y: .value("Écart", p.value), series: .value("s", p.series))
+                            .interpolationMethod(.catmullRom)
+                            .foregroundStyle(accent)
+                            .lineStyle(StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
+                            .shadow(color: accent.opacity(0.7), radius: 5)
+                    }
                 }
+                .chartXScale(domain: domain)
+                .chartXAxis { axisX }
+                .chartYAxis { axisY("°") }
+                .chartOverlay { proxy in ChartHoverOverlay(proxy: proxy, lookup: lookup) }
+                .frame(height: 200)
             }
         }
     }

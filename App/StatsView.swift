@@ -30,6 +30,9 @@ struct StatsView: View {
 
     @State private var period: Period = .day
     @State private var samples: [Sample] = []
+    /// Pieces par ordre alphabetique, et releves regroupes par piece : calcules une seule fois a chaque changement de donnees.
+    @State private var rooms: [String] = []
+    @State private var byRoom: [String: [Sample]] = [:]
     @State private var source = "Local"
     @State private var showServer = false
     @State private var srvURL = ""
@@ -57,7 +60,7 @@ struct StatsView: View {
                         temperatureCard
                         modesCard
                         heatingCard
-                        InsightsView(samples: samples, period: period, rooms: rooms, roomColor: roomColor)
+                        InsightsView(samples: samples, byRoom: byRoom, period: period, rooms: rooms, roomColor: roomColor)
                     }
                 }
                 .padding(26)
@@ -92,6 +95,9 @@ struct StatsView: View {
     /// Ne remplace les donnees que si elles ont change : sinon toutes les cartes seraient redessinees pour rien.
     private func apply(_ new: [Sample], source newSource: String) {
         if new.count != samples.count || new.first?.date != samples.first?.date || new.last?.date != samples.last?.date {
+            let grouped = Dictionary(grouping: new, by: \.room)
+            byRoom = grouped
+            rooms = grouped.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }   // ordre alphabetique
             samples = new
         }
         if source != newSource { source = newSource }
@@ -144,23 +150,6 @@ struct StatsView: View {
         .ignoresSafeArea()
     }
 
-    private func card<Content: View>(_ title: String, _ subtitle: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.system(size: 17, weight: .bold, design: .rounded))
-            Text(subtitle).font(.system(size: 11, design: .rounded)).foregroundStyle(.white.opacity(0.5))
-            content().padding(.top, 10)
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(LinearGradient(colors: [.white.opacity(0.09), .white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0.04), .white.opacity(0.12)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
-        )
-    }
-
     // MARK: En-tete
 
     private var header: some View {
@@ -210,15 +199,11 @@ struct StatsView: View {
 
     // MARK: Donnees communes
 
-    private var rooms: [String] {
-        var seen: [String] = []
-        for s in samples where !seen.contains(s.room) { seen.append(s.room) }
-        return seen
-    }
-
     private func roomColor(_ room: String) -> Color {
         Self.neon[(rooms.firstIndex(of: room) ?? 0) % Self.neon.count]
     }
+
+    private func rows(_ room: String) -> [Sample] { byRoom[room] ?? [] }
 
     private var domain: ClosedRange<Date> { Date().addingTimeInterval(-period.interval)...Date() }
 
@@ -226,7 +211,21 @@ struct StatsView: View {
         (period == .hour || period == .day) ? .dateTime.hour().minute() : .dateTime.weekday(.abbreviated).day()
     }
 
-    private func rows(_ room: String) -> [Sample] { samples.filter { $0.room == room } }
+    private var axisX: some AxisContent {
+        AxisMarks(values: .automatic(desiredCount: 6)) { _ in
+            AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.white.opacity(0.06))
+            AxisValueLabel(format: xFormat).foregroundStyle(.white.opacity(0.5))
+        }
+    }
+
+    private func axisY(_ suffix: String) -> some AxisContent {
+        AxisMarks(position: .leading) { v in
+            AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.white.opacity(0.08))
+            AxisValueLabel {
+                if let d = v.as(Double.self) { Text("\(Int(d))\(suffix)").foregroundStyle(.white.opacity(0.5)) }
+            }
+        }
+    }
 
     // MARK: KPI
 
@@ -304,7 +303,7 @@ struct StatsView: View {
         let bucket = period.interval / Double(Self.maxPointsPerSeries)
         guard bucket > 120, pts.count > Self.maxPointsPerSeries else { return pts }
         var out: [Pt] = []
-        var cur: (key: String, slot: Int, sum: Double, n: Int, t: Double, room: String, series: String)?
+        var cur: (slot: Int, sum: Double, n: Int, t: Double, room: String, series: String)?
         func flush() {
             guard let c = cur else { return }
             out.append(Pt(date: Date(timeIntervalSince1970: c.t / Double(c.n)), room: c.room,
@@ -313,38 +312,42 @@ struct StatsView: View {
         for p in pts {
             let slot = Int(p.date.timeIntervalSince1970 / bucket)
             if let c = cur, c.series == p.series, c.slot == slot {
-                cur = (c.key, c.slot, c.sum + p.value, c.n + 1, c.t + p.date.timeIntervalSince1970, c.room, c.series)
+                cur = (c.slot, c.sum + p.value, c.n + 1, c.t + p.date.timeIntervalSince1970, c.room, c.series)
             } else {
                 flush()
-                cur = (p.series, slot, p.value, 1, p.date.timeIntervalSince1970, p.room, p.series)
+                cur = (slot, p.value, 1, p.date.timeIntervalSince1970, p.room, p.series)
             }
         }
         flush()
         return out
     }
 
-    private var outdoorPoints: [Pt] {
-        var out: [Pt] = []
+    /// Un releve exterieur par instant (sinon une valeur par piece).
+    private var outdoorRaw: [(date: Date, value: Double)] {
         var seen = Set<Date>()
-        var chunk = 0
-        var prev: Date?
-        for s in samples where s.outdoor != nil && seen.insert(s.date).inserted {
-            if let p = prev, s.date.timeIntervalSince(p) > Self.lineGap { chunk += 1 }
-            prev = s.date
-            out.append(Pt(date: s.date, room: "Extérieur", value: s.outdoor!, series: "ext-\(chunk)"))
+        return samples.compactMap { s in
+            guard let o = s.outdoor, seen.insert(s.date).inserted else { return nil }
+            return (s.date, o)
         }
-        return thin(out)
     }
 
-    private func nearest(_ room: String, to date: Date) -> Sample? {
-        rows(room).min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
-            .flatMap { abs($0.date.timeIntervalSince(date)) < 3600 ? $0 : nil }
+    private func outdoorPoints(_ raw: [(date: Date, value: Double)]) -> [Pt] {
+        var out: [Pt] = []
+        var chunk = 0
+        var prev: Date?
+        for r in raw {
+            if let p = prev, r.date.timeIntervalSince(p) > Self.lineGap { chunk += 1 }
+            prev = r.date
+            out.append(Pt(date: r.date, room: "Extérieur", value: r.value, series: "ext-\(chunk)"))
+        }
+        return thin(out)
     }
 
     private var temperatureCard: some View {
         let measured = points(\.measured, prefix: "m")
         let setpoints = points(\.setpoint, prefix: "c")
-        let outdoor = outdoorPoints
+        let raw = outdoorRaw
+        let outdoor = outdoorPoints(raw)
         let allTemps = measured.map(\.value) + setpoints.map(\.value)
         let lo = max((allTemps.min() ?? 10) - 1, 0), hi = (allTemps.max() ?? 25) + 1
         let sky = hex(0x7DD3FC)
@@ -354,17 +357,37 @@ struct StatsView: View {
         var oMin = (outdoor.map(\.value).min() ?? 0) - 1
         var oMax = (outdoor.map(\.value).max() ?? 10) + 1
         if oMax - oMin < 4 { let mid = (oMin + oMax) / 2; oMin = mid - 2; oMax = mid + 2 }
-        func toChart(_ v: Double) -> Double { lo + (v - oMin) / (oMax - oMin) * (hi - lo) }
-        func fromChart(_ y: Double) -> Double { oMin + (y - lo) / (hi - lo) * (oMax - oMin) }
-        let step = (oMax - oMin) <= 6 ? 1.0 : ((oMax - oMin) <= 12 ? 2.0 : 5.0)
-        let outdoorTicks = stride(from: (oMin / step).rounded(.up) * step, through: oMax, by: step).map(toChart)
+        let (outLo, outHi) = (oMin, oMax)
+        func toChart(_ v: Double) -> Double { lo + (v - outLo) / (outHi - outLo) * (hi - lo) }
+        func fromChart(_ y: Double) -> Double { outLo + (y - lo) / (hi - lo) * (outHi - outLo) }
+        let step = (outHi - outLo) <= 6 ? 1.0 : ((outHi - outLo) <= 12 ? 2.0 : 5.0)
+        let outdoorTicks = stride(from: (outLo / step).rounded(.up) * step, through: outHi, by: step).map(toChart)
+
+        // Survol : recherche dichotomique dans des tableaux deja tries (rien n'est refiltre a chaque mouvement)
+        let perRoom: [(room: String, rows: [Sample], color: Color)] = rooms.map { ($0, rows($0), roomColor($0)) }
+        let lookup: (Date) -> HoverInfo? = { date in
+            var lines: [(Color, String)] = []
+            var dots: [HoverDot] = []
+            for (room, rs, color) in perRoom {
+                guard let i = nearestIndex(rs, to: date, key: { $0.date }), let t = rs[i].measured else { continue }
+                var text = String(format: "%@  %.1f°", room, t)
+                if let sp = rs[i].setpoint { text += String(format: "  → %.1f°", sp) }
+                lines.append((color, text))
+                dots.append(HoverDot(x: rs[i].date, y: t, color: color))
+            }
+            if let i = nearestIndex(raw, to: date, key: { $0.date }) {
+                lines.append((sky, String(format: "Extérieur  %.1f°", raw[i].value)))
+                dots.append(HoverDot(x: raw[i].date, y: toChart(raw[i].value), color: sky))
+            }
+            return lines.isEmpty ? nil : HoverInfo(x: date, title: date.formatted(.dateTime.weekday(.abbreviated).day().hour().minute()),
+                                                   lines: lines, dots: dots)
+        }
 
         return card("Températures", outdoor.isEmpty
                     ? "Courbe pleine : mesurée · pointillé : consigne · survole pour le détail"
                     : "Courbe pleine : mesurée · tirets : consigne · points bleus : extérieur (échelle à droite)") {
           VStack(alignment: .leading, spacing: 8) {
             legend(rooms.map { (roomColor($0), $0) } + (outdoor.isEmpty ? [] : [(sky, "Extérieur")]))
-            Hover { selection in
             Chart {
                 ForEach(measured) { p in
                     AreaMark(x: .value("Heure", p.date), yStart: .value("min", lo), yEnd: .value("°C", p.value), series: .value("s", "a" + p.series))
@@ -390,27 +413,9 @@ struct StatsView: View {
                         .lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
                         .shadow(color: roomColor(p.room).opacity(0.8), radius: 6)
                 }
-                if let sel = selection.wrappedValue {
-                    RuleMark(x: .value("Sélection", sel))
-                        .foregroundStyle(.white.opacity(0.35))
-                        .lineStyle(StrokeStyle(lineWidth: 1))
-                        .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                            tooltip(sel)
-                        }
-                    ForEach(rooms, id: \.self) { room in
-                        if let s = nearest(room, to: sel), let t = s.measured {
-                            PointMark(x: .value("Heure", s.date), y: .value("°C", t))
-                                .symbolSize(230).foregroundStyle(roomColor(room).opacity(0.28))
-                            PointMark(x: .value("Heure", s.date), y: .value("°C", t))
-                                .symbolSize(60).foregroundStyle(.white)
-                        }
-                    }
-                }
             }
             .chartXScale(domain: domain)
             .chartYScale(domain: lo...hi)
-            .chartXSelection(value: selection)
-            .transaction { $0.animation = nil }
             .chartXAxis { axisX }
             .chartYAxis {
                 axisY("°")
@@ -422,89 +427,22 @@ struct StatsView: View {
                     }
                 }
             }
+            .chartOverlay { proxy in ChartHoverOverlay(proxy: proxy, lookup: lookup) }
             .frame(height: 280)
-            }
           }
         }
     }
 
-    /// Legende maison (la legende native recolore les barres au survol).
-    private func legend(_ items: [(Color, String)]) -> some View {
-        HStack(spacing: 14) {
-            ForEach(items.indices, id: \.self) { i in
-                HStack(spacing: 5) {
-                    Circle().fill(items[i].0).frame(width: 7, height: 7)
-                    Text(items[i].1).font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(.white.opacity(0.7))
-                }
-            }
-        }
+    private func card<Content: View>(_ title: String, _ subtitle: String, @ViewBuilder _ content: @escaping () -> Content) -> some View {
+        GlassCard(title: title, subtitle: subtitle, content: content)
     }
+
+    /// Legende maison (la legende native recolore les barres au survol).
+    private func legend(_ items: [(Color, String)]) -> some View { Legend(items: items) }
 
     private func hoursText(_ h: Double) -> String {
         let m = Int((h * 60).rounded())
         return m >= 60 ? "\(m / 60) h \(String(format: "%02d", m % 60))" : "\(m) min"
-    }
-
-    /// Petite bulle de survol : un titre et des lignes (pastille de couleur + texte).
-    private func tipBox(_ title: String, lines: [(Color, String)]) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.6))
-            ForEach(lines.indices, id: \.self) { i in
-                HStack(spacing: 5) {
-                    Circle().fill(lines[i].0).frame(width: 6, height: 6)
-                    Text(lines[i].1).font(.system(size: 11, weight: .semibold, design: .rounded))
-                }
-            }
-        }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.ultraThinMaterial))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.18), lineWidth: 1))
-    }
-
-    private func tooltip(_ date: Date) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(date.formatted(.dateTime.weekday(.abbreviated).day().hour().minute()))
-                .font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.6))
-            ForEach(rooms, id: \.self) { room in
-                if let s = nearest(room, to: date), let t = s.measured {
-                    HStack(spacing: 5) {
-                        Circle().fill(roomColor(room)).frame(width: 6, height: 6)
-                        Text(String(format: "%@  %.1f°", room, t))
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        if let sp = s.setpoint {
-                            Text(String(format: "→ %.1f°", sp)).font(.system(size: 10, design: .rounded)).foregroundStyle(.white.opacity(0.5))
-                        }
-                    }
-                }
-            }
-            if let o = samples.filter({ $0.outdoor != nil })
-                .min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }),
-               abs(o.date.timeIntervalSince(date)) < 3600, let t = o.outdoor {
-                HStack(spacing: 5) {
-                    Circle().fill(hex(0x7DD3FC)).frame(width: 6, height: 6)
-                    Text(String(format: "Extérieur  %.1f°", t)).font(.system(size: 11, weight: .semibold, design: .rounded))
-                }
-            }
-        }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.ultraThinMaterial))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.18), lineWidth: 1))
-    }
-
-    private var axisX: some AxisContent {
-        AxisMarks(values: .automatic(desiredCount: 6)) { _ in
-            AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.white.opacity(0.06))
-            AxisValueLabel(format: xFormat).foregroundStyle(.white.opacity(0.5))
-        }
-    }
-
-    private func axisY(_ suffix: String) -> some AxisContent {
-        AxisMarks(position: .leading) { v in
-            AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.white.opacity(0.08))
-            AxisValueLabel {
-                if let d = v.as(Double.self) { Text("\(Int(d))\(suffix)").foregroundStyle(.white.opacity(0.5)) }
-            }
-        }
     }
 
     // MARK: Modes
@@ -517,11 +455,6 @@ struct StatsView: View {
         var id: String { "\(room)|\(start.timeIntervalSince1970)|\(label)" }
     }
 
-    // Libelles et couleurs des modes : voir ModeStyle (StatsInsights.swift), partages avec les autres graphiques.
-    private func label(_ s: Sample) -> String { ModeStyle.label(s) }
-    private func zoneRankByName() -> [String: Double] { ModeStyle.zoneRanks() }
-    private func modeColor(_ label: String, ranks: [String: Double]) -> Color { ModeStyle.color(label, ranks: ranks) }
-
     private var segments: [Segment] {
         var out: [Segment] = []
         for room in rooms {
@@ -531,7 +464,7 @@ struct StatsView: View {
                 // historique importe : un point = 30 min ; releves de l'app : on coupe apres 15 min
                 let span = s.roomMode.isEmpty ? 1800 : Self.maxGap
                 let end = min(next, s.date.addingTimeInterval(span))
-                let l = label(s)
+                let l = ModeStyle.label(s)
                 if let last = out.last, last.room == room, last.label == l, last.end >= s.date.addingTimeInterval(-1) {
                     out[out.count - 1] = Segment(room: room, start: last.start, end: end, label: l)
                 } else {
@@ -544,44 +477,41 @@ struct StatsView: View {
 
     private var modesCard: some View {
         let segs = segments
-        let ranks = zoneRankByName()
+        let ranks = ModeStyle.zoneRanks()
         var labels: [String] = []
         for s in segs where !labels.contains(s.label) { labels.append(s.label) }
+        let segsByRoom = Dictionary(grouping: segs, by: \.room)
+
+        let lookup: (Date) -> HoverInfo? = { date in
+            var lines: [(Color, String)] = []
+            var dots: [HoverDot] = []
+            for room in rooms {
+                guard let seg = segsByRoom[room]?.first(where: { $0.start <= date && date <= $0.end }) else { continue }
+                let c = ModeStyle.color(seg.label, ranks: ranks)
+                lines.append((c, "\(room)  \(seg.label)"))
+                dots.append(HoverDot(category: room, color: c))
+            }
+            return lines.isEmpty ? nil : HoverInfo(x: date, title: date.formatted(.dateTime.weekday(.abbreviated).day().hour().minute()),
+                                                   lines: lines, dots: dots)
+        }
+
         return card("Modes", "Zone du planning, réglage manuel, absent ou hors-gel, pièce par pièce") {
           VStack(alignment: .leading, spacing: 8) {
-            legend(labels.map { (modeColor($0, ranks: ranks), $0) })
-            Hover { selection in
+            legend(labels.map { (ModeStyle.color($0, ranks: ranks), $0) })
             Chart {
                 ForEach(segs) { seg in
                     BarMark(xStart: .value("Début", seg.start), xEnd: .value("Fin", seg.end),
                             y: .value("Pièce", seg.room), height: .fixed(24))
-                        .foregroundStyle(modeColor(seg.label, ranks: ranks))
+                        .foregroundStyle(ModeStyle.color(seg.label, ranks: ranks))
                         .cornerRadius(7)
                 }
-                if let sel = selection.wrappedValue {
-                    let here = rooms.compactMap { room in
-                        segs.first { $0.room == room && $0.start <= sel && sel <= $0.end }
-                    }
-                    RuleMark(x: .value("Sélection", sel))
-                        .foregroundStyle(.white.opacity(0.3))
-                        .lineStyle(StrokeStyle(lineWidth: 1))
-                        .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                            tipBox(sel.formatted(.dateTime.weekday(.abbreviated).day().hour().minute()),
-                                   lines: here.map { (modeColor($0.label, ranks: ranks), "\($0.room)  \($0.label)") })
-                        }
-                    ForEach(here) { seg in
-                        PointMark(x: .value("Sélection", sel), y: .value("Pièce", seg.room))
-                            .symbolSize(80).foregroundStyle(.white)
-                    }
-                }
             }
-            .chartXSelection(value: selection)
-            .transaction { $0.animation = nil }
             .chartXScale(domain: domain)
+            .chartYScale(domain: rooms)
             .chartXAxis { axisX }
             .chartYAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(.white.opacity(0.7)) } }
+            .chartOverlay { proxy in ChartHoverOverlay(proxy: proxy, lookup: lookup) }
             .frame(height: CGFloat(max(rooms.count, 1)) * 40 + 40)
-            }
           }
         }
     }
@@ -592,15 +522,14 @@ struct StatsView: View {
         let day: Date
         let room: String
         let hours: Double
-        /// Identifiant stable (un UUID change a chaque redessin et fait clignoter les barres au survol).
+        /// Identifiant stable (un UUID change a chaque redessin).
         var id: String { "\(day.timeIntervalSince1970)|\(room)" }
     }
 
     /// Heures de chauffe estimees : temps ou la consigne depassait la mesure de plus de 0,2 degre.
     private var heatByDay: [HeatDay] {
         let cal = Calendar.current
-        var acc: [String: Double] = [:]   // "jour|piece" -> secondes
-        var days: [String: Date] = [:]
+        var acc: [String: (day: Date, secs: Double)] = [:]
         for room in rooms {
             let r = rows(room)
             for (i, s) in r.enumerated() where s.heating {
@@ -609,19 +538,33 @@ struct StatsView: View {
                 let secs = min(next.timeIntervalSince(s.date), span)
                 let day = cal.startOfDay(for: s.date)
                 let key = "\(day.timeIntervalSince1970)|\(room)"
-                acc[key, default: 0] += secs
-                days[key] = day
+                acc[key] = (day, (acc[key]?.secs ?? 0) + secs)
             }
         }
-        return acc.compactMap { key, secs in
-            guard let day = days[key] else { return nil }
-            return HeatDay(day: day, room: String(key.split(separator: "|", maxSplits: 1)[1]), hours: secs / 3600)
+        return acc.map { key, v in
+            HeatDay(day: v.day, room: String(key.split(separator: "|", maxSplits: 1)[1]), hours: v.secs / 3600)
         }
-        .sorted { $0.day < $1.day }
+        .sorted { ($0.day, $0.room) < ($1.day, $1.room) }
     }
 
     private var heatingCard: some View {
         let data = heatByDay
+        let byDay = Dictionary(grouping: data, by: \.day)
+        let cal = Calendar.current
+
+        let lookup: (Date) -> HoverInfo? = { date in
+            let day = cal.startOfDay(for: date)
+            let dayRows = (byDay[day] ?? []).sorted { $0.room.localizedStandardCompare($1.room) == .orderedAscending }
+            let title = day.formatted(.dateTime.weekday(.abbreviated).day().month())
+            let center = day.addingTimeInterval(12 * 3600)   // les barres sont centrees sur la journee
+            if dayRows.isEmpty {
+                return HoverInfo(x: center, title: title, lines: [(.white.opacity(0.4), "Pas de chauffe")], dots: [])
+            }
+            return HoverInfo(x: center, title: title,
+                             lines: dayRows.map { (roomColor($0.room), "\($0.room)  \(hoursText($0.hours))") },
+                             dots: [HoverDot(y: dayRows.map(\.hours).reduce(0, +), color: .white)])
+        }
+
         return card("Temps de chauffe", "Estimé : consigne > mesure + 0,2 °C (l'API ne donne pas la consommation)") {
             if data.isEmpty {
                 Text("Aucune chauffe sur cette période 🧊")
@@ -630,51 +573,21 @@ struct StatsView: View {
             } else {
               VStack(alignment: .leading, spacing: 8) {
                 legend(rooms.map { (roomColor($0), $0) })
-                Hover { selection in
-                Chart {
-                    ForEach(data) { h in
-                        BarMark(x: .value("Jour", h.day, unit: .day), y: .value("Heures", h.hours))
-                            .foregroundStyle(roomColor(h.room))
-                            .cornerRadius(6)
-                    }
-                    if let sel = selection.wrappedValue {
-                        let day = Calendar.current.startOfDay(for: sel)
-                        let dayRows = data.filter { $0.day == day }
-                        RuleMark(x: .value("Jour", day, unit: .day))
-                            .foregroundStyle(.white.opacity(0.25))
-                            .lineStyle(StrokeStyle(lineWidth: 1))
-                            .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                                tipBox(day.formatted(.dateTime.weekday(.abbreviated).day().month()),
-                                       lines: dayRows.isEmpty ? [(.white.opacity(0.4), "Pas de chauffe")]
-                                       : dayRows.map { (roomColor($0.room), "\($0.room)  \(hoursText($0.hours))") })
-                            }
-                        if !dayRows.isEmpty {
-                            PointMark(x: .value("Jour", day, unit: .day), y: .value("Heures", dayRows.map(\.hours).reduce(0, +)))
-                                .symbolSize(70).foregroundStyle(.white)
-                        }
-                    }
+                Chart(data) { h in
+                    BarMark(x: .value("Jour", h.day, unit: .day), y: .value("Heures", h.hours))
+                        .foregroundStyle(roomColor(h.room))
+                        .cornerRadius(6)
                 }
-                .chartXSelection(value: selection)
-                .transaction { $0.animation = nil }   // pas d'animation au survol
                 .chartXAxis {
                     AxisMarks(values: .stride(by: .day)) { _ in
                         AxisValueLabel(format: .dateTime.weekday(.abbreviated).day()).foregroundStyle(.white.opacity(0.5))
                     }
                 }
                 .chartYAxis { axisY("h") }
+                .chartOverlay { proxy in ChartHoverOverlay(proxy: proxy, lookup: lookup) }
                 .frame(height: 200)
-                }
               }
             }
         }
     }
-}
-
-/// Porte l'etat de survol d'UN graphe : survoler ne redessine que ce graphe, pas toute la fenetre
-/// (le fond flou et les autres cartes clignotaient quand l'etat vivait dans la vue parente).
-struct Hover<Content: View>: View {
-    @State private var value: Date?
-    private let content: (Binding<Date?>) -> Content
-    init(@ViewBuilder _ content: @escaping (Binding<Date?>) -> Content) { self.content = content }
-    var body: some View { content($value) }
 }

@@ -341,9 +341,23 @@ struct StatsView: View {
         let outdoor = outdoorPoints
         let allTemps = measured.map(\.value) + setpoints.map(\.value)
         let lo = max((allTemps.min() ?? 10) - 1, 0), hi = (allTemps.max() ?? 25) + 1
-        return card("Températures", "Courbe pleine : mesurée · pointillé : consigne · blanc : extérieur · survole pour le détail") {
+        let sky = hex(0x7DD3FC)
+
+        // L'exterieur a sa propre echelle (axe de droite) : ses valeurs sont ramenees dans la hauteur du graphe
+        // des pieces par une transformation lineaire, sans modifier l'axe de gauche.
+        var oMin = (outdoor.map(\.value).min() ?? 0) - 1
+        var oMax = (outdoor.map(\.value).max() ?? 10) + 1
+        if oMax - oMin < 4 { let mid = (oMin + oMax) / 2; oMin = mid - 2; oMax = mid + 2 }
+        func toChart(_ v: Double) -> Double { lo + (v - oMin) / (oMax - oMin) * (hi - lo) }
+        func fromChart(_ y: Double) -> Double { oMin + (y - lo) / (hi - lo) * (oMax - oMin) }
+        let step = (oMax - oMin) <= 6 ? 1.0 : ((oMax - oMin) <= 12 ? 2.0 : 5.0)
+        let outdoorTicks = stride(from: (oMin / step).rounded(.up) * step, through: oMax, by: step).map(toChart)
+
+        return card("Températures", outdoor.isEmpty
+                    ? "Courbe pleine : mesurée · pointillé : consigne · survole pour le détail"
+                    : "Courbe pleine : mesurée · tirets : consigne · points bleus : extérieur (échelle à droite)") {
           VStack(alignment: .leading, spacing: 8) {
-            legend(rooms.map { (roomColor($0), $0) })
+            legend(rooms.map { (roomColor($0), $0) } + (outdoor.isEmpty ? [] : [(sky, "Extérieur")]))
             Hover { selection in
             Chart {
                 ForEach(measured) { p in
@@ -358,10 +372,10 @@ struct StatsView: View {
                         .lineStyle(StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
                 }
                 ForEach(outdoor) { p in
-                    LineMark(x: .value("Heure", p.date), y: .value("°C", p.value), series: .value("s", p.series))
+                    LineMark(x: .value("Heure", p.date), y: .value("Ext. (échelle droite)", toChart(p.value)), series: .value("s", p.series))
                         .interpolationMethod(.catmullRom)
-                        .foregroundStyle(.white.opacity(0.6))
-                        .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [1, 4]))
+                        .foregroundStyle(sky.opacity(0.9))
+                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, dash: [1, 5]))
                 }
                 ForEach(measured) { p in
                     LineMark(x: .value("Heure", p.date), y: .value("°C", p.value), series: .value("s", p.series))
@@ -392,7 +406,16 @@ struct StatsView: View {
             .chartXSelection(value: selection)
             .transaction { $0.animation = nil }
             .chartXAxis { axisX }
-            .chartYAxis { axisY("°") }
+            .chartYAxis {
+                axisY("°")
+                AxisMarks(position: .trailing, values: outdoorTicks) { v in
+                    AxisValueLabel {
+                        if let y = v.as(Double.self) {
+                            Text(String(format: "%.0f°", fromChart(y))).foregroundStyle(sky.opacity(0.85))
+                        }
+                    }
+                }
+            }
             .frame(height: 280)
             }
           }
@@ -504,6 +527,14 @@ struct StatsView: View {
                             Text(String(format: "→ %.1f°", sp)).font(.system(size: 10, design: .rounded)).foregroundStyle(.white.opacity(0.5))
                         }
                     }
+                }
+            }
+            if let o = samples.filter({ $0.outdoor != nil })
+                .min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }),
+               abs(o.date.timeIntervalSince(date)) < 3600, let t = o.outdoor {
+                HStack(spacing: 5) {
+                    Circle().fill(hex(0x7DD3FC)).frame(width: 6, height: 6)
+                    Text(String(format: "Extérieur  %.1f°", t)).font(.system(size: 11, weight: .semibold, design: .rounded))
                 }
             }
         }

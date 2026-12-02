@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" width="128" alt="Intuis Widget"></p>
+
 # Intuis Widget
 
 **English** | [Français](README.fr.md)

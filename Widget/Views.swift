@@ -29,8 +29,8 @@ struct IntuisWidgetView: View {
             if let snap = entry.snapshot {
                 if entry.tab == "planning" {
                     PlanningView(snap: snap)
-                } else if entry.tab == "energy" {
-                    EnergyView(buckets: entry.energy, now: entry.date)
+                } else if entry.tab.hasPrefix("energy") {
+                    EnergyView(buckets: entry.energy, now: entry.date, week: entry.tab == "energy-week")
                 } else {
                     NowView(snap: snap, energy: entry.energy, now: entry.date)
                 }
@@ -71,7 +71,7 @@ struct TopBar: View {
                 Text(e).font(.system(size: 8)).foregroundStyle(.orange).lineLimit(1).frame(maxWidth: 55)
             } else if showInfo, entry.tab == "planning", let z = entry.snapshot?.currentZone() {
                 Text(z.name).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
-            } else if showInfo, entry.tab != "energy", let o = entry.snapshot?.outdoorTemp {
+            } else if showInfo, !entry.tab.hasPrefix("energy"), let o = entry.snapshot?.outdoorTemp {
                 Label(fmt(o), systemImage: "thermometer.sun")
                     .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
             }
@@ -96,7 +96,7 @@ struct TopBar: View {
     }
 
     private func tabButton(_ title: String? = nil, icon: String? = nil, tab: String) -> some View {
-        let active = entry.tab == tab
+        let active = entry.tab == tab || (tab == "energy" && entry.tab == "energy-week")
         return Button(intent: SelectTabIntent(tab: tab)) {
             Group {
                 if let title { Text(title) } else if let icon { Image(systemName: icon) }
@@ -115,6 +115,8 @@ struct TopBar: View {
 struct EnergyView: View {
     let buckets: [EnergyBucket]
     let now: Date
+    /// false : aujourd'hui / hier + 24 h ; true : les 7 derniers jours.
+    var week: Bool = false
     @Environment(\.colorScheme) private var scheme
 
     private static let peak = Color(red: 1.0, green: 0.54, blue: 0.0)
@@ -129,14 +131,27 @@ struct EnergyView: View {
 
     private func kwh(_ v: Double) -> String { String(format: v < 10 ? "%.1f" : "%.0f", v) }
 
+    private struct Day: Identifiable {
+        let day: Date
+        let peakKWh: Double
+        let offPeakKWh: Double
+        var id: Date { day }
+    }
+
     var body: some View {
         let ink = Ink(scheme)
-        let midnight = Calendar.current.startOfDay(for: now)
-        let today = buckets.filter { $0.start >= midnight }
-        let yesterday = buckets.filter { $0.start < midnight && $0.start >= midnight.addingTimeInterval(-86_400) }
-        let todayKWh = today.reduce(0) { $0 + $1.totalWh } / 1000
-        let yesterdayKWh = yesterday.reduce(0) { $0 + $1.totalWh } / 1000
-        let offShare = todayKWh > 0 ? today.reduce(0) { $0 + $1.offPeakWh } / 1000 / todayKWh : 0
+        let cal = Calendar.current
+        let midnight = cal.startOfDay(for: now)
+        let weekStart = cal.date(byAdding: .day, value: -6, to: midnight) ?? midnight
+        // Ce qui est resume a gauche : aujourd'hui, ou les 7 derniers jours
+        let shown = buckets.filter { $0.start >= (week ? weekStart : midnight) }
+        let shownKWh = shown.reduce(0) { $0 + $1.totalWh } / 1000
+        let yesterdayKWh = buckets.filter { $0.start < midnight && $0.start >= midnight.addingTimeInterval(-86_400) }
+            .reduce(0) { $0 + $1.totalWh } / 1000
+        let daysWithData = Set(shown.map { cal.startOfDay(for: $0.start) }).count
+        let offShare = shownKWh > 0 ? shown.reduce(0) { $0 + $1.offPeakWh } / 1000 / shownKWh : 0
+        let caption = week ? "7 derniers jours" : "Aujourd'hui"
+        let detail = week ? "Moy. \(kwh(shownKWh / Double(max(daysWithData, 1)))) kWh/j" : "Hier \(kwh(yesterdayKWh)) kWh"
 
         if buckets.isEmpty {
             VStack { Spacer(); Text("Consommation en cours de chargement…").font(.caption2).foregroundStyle(.secondary); Spacer() }
@@ -144,13 +159,14 @@ struct EnergyView: View {
         } else {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Aujourd'hui").font(.system(size: 9, weight: .semibold)).foregroundStyle(ink.text.opacity(0.6))
+                    rangePicker(ink)
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(kwh(todayKWh)).font(.system(size: 30, weight: .bold, design: .rounded))
+                        Text(kwh(shownKWh)).font(.system(size: 28, weight: .bold, design: .rounded))
                         Text("kWh").font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.text.opacity(0.6))
                     }
-                    .minimumScaleFactor(0.6).lineLimit(1)
-                    Text("Hier \(kwh(yesterdayKWh)) kWh").font(.system(size: 10, weight: .medium)).foregroundStyle(ink.text.opacity(0.7))
+                    .minimumScaleFactor(0.6).lineLimit(1).padding(.top, 3)
+                    Text(caption).font(.system(size: 9, weight: .semibold)).foregroundStyle(ink.text.opacity(0.6))
+                    Text(detail).font(.system(size: 10, weight: .medium)).foregroundStyle(ink.text.opacity(0.7))
                     Spacer(minLength: 0)
                     HStack(spacing: 4) {
                         Circle().fill(Self.offPeak).frame(width: 6, height: 6)
@@ -159,9 +175,61 @@ struct EnergyView: View {
                 }
                 .frame(width: 112, alignment: .leading)
 
-                chart(now: now)
+                if week {
+                    weekChart(from: weekStart, to: midnight.addingTimeInterval(86_400))
+                } else {
+                    chart(now: now)
+                }
             }
             .frame(maxHeight: .infinity)
+        }
+    }
+
+    /// Bascule Jour / 7 jours (meme onglet ⚡, deux variantes).
+    private func rangePicker(_ ink: Ink) -> some View {
+        HStack(spacing: 3) {
+            pill("Jour", tab: "energy", active: !week, ink)
+            pill("7 jours", tab: "energy-week", active: week, ink)
+        }
+    }
+
+    private func pill(_ title: String, tab: String, active: Bool, _ ink: Ink) -> some View {
+        Button(intent: SelectTabIntent(tab: tab)) {
+            Text(title).font(.system(size: 9, weight: .semibold))
+                .padding(.horizontal, 7).padding(.vertical, 2)
+                .background(Capsule().fill(active ? ink.text.opacity(0.9) : ink.tint(0.10)))
+                .foregroundStyle(active ? ink.onText : ink.text.opacity(0.7))
+        }.buttonStyle(.plain)
+    }
+
+    /// Une barre par jour sur 7 jours (orange : heures pleines, bleu : heures creuses), toutes pieces confondues.
+    private func weekChart(from: Date, to: Date) -> some View {
+        let ink = Ink(scheme)
+        let cal = Calendar.current
+        let byDay = Dictionary(grouping: buckets.filter { $0.start >= from }, by: { cal.startOfDay(for: $0.start) })
+        let days = byDay.keys.sorted().map { d in
+            Day(day: d, peakKWh: byDay[d]!.reduce(0) { $0 + $1.peakWh } / 1000,
+                offPeakKWh: byDay[d]!.reduce(0) { $0 + $1.offPeakWh } / 1000)
+        }
+        return Chart {
+            ForEach(days) { d in
+                BarMark(x: .value("Jour", d.day, unit: .day), y: .value("kWh", d.offPeakKWh))
+                    .foregroundStyle(Self.offPeak)
+                BarMark(x: .value("Jour", d.day, unit: .day), y: .value("kWh", d.peakKWh))
+                    .foregroundStyle(Self.peak)
+                    .annotation(position: .top, spacing: 1) {
+                        Text(kwh(d.peakKWh + d.offPeakKWh)).font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(ink.text.opacity(0.7))
+                    }
+            }
+        }
+        .chartXScale(domain: from...to)
+        .chartYAxis(.hidden)
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .day)) { _ in
+                AxisValueLabel(format: .dateTime.weekday(.narrow), centered: true, anchor: .top)
+                    .font(.system(size: 9, weight: .medium)).foregroundStyle(ink.text.opacity(0.6))
+            }
         }
     }
 

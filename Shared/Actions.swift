@@ -22,10 +22,11 @@ enum Actions {
         await refreshEnergy()
     }
 
-    /// Consommation d'hier et d'aujourd'hui, par heure. Au plus une lecture toutes les 4 min ; une erreur garde l'ancien cache.
+    /// Consommation des 7 derniers jours, par heure (aujourd'hui et hier pour l'affichage, le reste pour estimer la
+    /// puissance de chaque radiateur). Au plus une lecture toutes les 4 min ; une erreur garde l'ancien cache.
     static func refreshEnergy() async {
         if let c = Store.shared.energyCache, Date().timeIntervalSince(c.fetchedAt) < 240 { return }
-        let since = Calendar.current.startOfDay(for: Date().addingTimeInterval(-86_400))
+        let since = Calendar.current.startOfDay(for: Date().addingTimeInterval(-6 * 86_400))
         if let buckets = try? await IntuisClient.shared.fetchEnergy(since: since, scale: .hour) {
             Store.shared.energyCache = Store.EnergyCache(fetchedAt: Date(), buckets: buckets)
         }

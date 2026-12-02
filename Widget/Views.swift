@@ -133,7 +133,7 @@ struct EnergyView: View {
         let ink = Ink(scheme)
         let midnight = Calendar.current.startOfDay(for: now)
         let today = buckets.filter { $0.start >= midnight }
-        let yesterday = buckets.filter { $0.start < midnight }
+        let yesterday = buckets.filter { $0.start < midnight && $0.start >= midnight.addingTimeInterval(-86_400) }
         let todayKWh = today.reduce(0) { $0 + $1.totalWh } / 1000
         let yesterdayKWh = yesterday.reduce(0) { $0 + $1.totalWh } / 1000
         let offShare = todayKWh > 0 ? today.reduce(0) { $0 + $1.offPeakWh } / 1000 / todayKWh : 0
@@ -212,7 +212,10 @@ struct NowView: View {
             ForEach(snap.rooms) { room in
                 // nil tant qu'aucune consommation n'a ete lue (on n'affiche alors rien plutot qu'un faux 0)
                 let kwh: Double? = energy.isEmpty ? nil : today.filter { $0.room == room.name }.reduce(0) { $0 + $1.totalWh } / 1000
-                RoomColumn(room: room, todayKWh: kwh)
+                // Puissance du radiateur : sa pointe horaire sur la semaine (Wh sur 1 h = W). En dessous de 300 W
+                // on n'a jamais vu ce radiateur chauffer a fond : pas d'estimation.
+                let peak = energy.filter { $0.room == room.name }.map(\.totalWh).max() ?? 0
+                RoomColumn(room: room, todayKWh: kwh, ratedWatts: peak >= 300 ? peak : nil)
             }
         }
         .frame(maxHeight: .infinity)
@@ -222,6 +225,8 @@ struct NowView: View {
 struct RoomColumn: View {
     let room: Room
     var todayKWh: Double? = nil
+    /// Puissance estimee du radiateur (W), deduite de l'historique.
+    var ratedWatts: Double? = nil
     @Environment(\.colorScheme) private var scheme
     /// Valeur en cours de glissement (app) : affichee tout de suite, avant meme l'envoi a Intuis.
     @State private var dragTemp: Double?
@@ -246,17 +251,32 @@ struct RoomColumn: View {
                 Text(dragTemp != nil ? "Réglage…" : (room.mode == "home" ? "Planning" : (room.mode == "manual" ? "Manuel" : room.mode)))
                     .font(.system(size: 9)).foregroundStyle(.secondary)
                 if let k = todayKWh {
+                    // En direct : le radiateur chauffe-t-il maintenant ? (l'API n'a pas de puissance instantanee,
+                    // ses mesures ont 45 a 60 min de retard : on estime avec la puissance habituelle du radiateur)
+                    let heating = room.isHeating
                     HStack(spacing: 2) {
                         Image(systemName: "bolt.fill").font(.system(size: 8))
-                        Text(String(format: "%.1f kWh", k)).font(.system(size: 10, weight: .semibold, design: .rounded))
+                        Text(powerText(heating: heating)).font(.system(size: 10, weight: .semibold, design: .rounded))
                     }
-                    .foregroundStyle(Ink(scheme).text.opacity(0.7))
+                    .foregroundStyle(heating ? Color.orange : Ink(scheme).text.opacity(0.5))
                     .lineLimit(1).minimumScaleFactor(0.7)
+                    Text(String(format: "%.1f kWh auj.", k))
+                        .font(.system(size: 9)).foregroundStyle(Ink(scheme).text.opacity(0.6))
+                        .lineLimit(1).minimumScaleFactor(0.7)
                 }
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+extension RoomColumn {
+    /// "0 W" a l'arret, "≈ 1.3 kW" quand ca chauffe (estimation), "chauffe" si la puissance n'est pas encore connue.
+    fileprivate func powerText(heating: Bool) -> String {
+        guard heating else { return "0 W" }
+        guard let w = ratedWatts else { return "chauffe" }
+        return w >= 1000 ? String(format: "≈ %.1f kW", w / 1000) : "≈ \(Int((w / 50).rounded()) * 50) W"
     }
 }
 

@@ -16,6 +16,12 @@ struct Sample: Identifiable {
     /// zone du planning active a ce moment (Nuit, Comfort...)
     var zone: String
     var outdoor: Double?
+    /// Presence detectee dans la piece (nil = inconnu / releve ancien)
+    var presence: Bool? = nil
+    /// Prechauffage anticipe en cours
+    var anticipating: Bool? = nil
+    /// Force du Wi-Fi de la passerelle
+    var wifi: Int? = nil
 
     var id: String { "\(date.timeIntervalSince1970)-\(roomId)" }
 }
@@ -23,7 +29,9 @@ struct Sample: Identifiable {
 /// Historique des releves dans un CSV (une ligne par piece et par releve), pour en faire des graphiques.
 /// Fichier : Application Support/Intuis/history.csv (dans le conteneur de l'app).
 enum StatsLog {
-    static let header = "timestamp,room_id,room,measured,setpoint,room_mode,heating,open_window,home_mode,zone,outdoor"
+    static let header = "timestamp,room_id,room,measured,setpoint,room_mode,heating,open_window,home_mode,zone,outdoor,presence,anticipating,wifi"
+    /// Ancien en-tete (11 colonnes) : remplace au premier ecrit, les anciennes lignes restent valides.
+    private static let oldHeader = "timestamp,room_id,room,measured,setpoint,room_mode,heating,open_window,home_mode,zone,outdoor"
 
     /// Un releve toutes les 5 minutes au plus, sauf si une consigne ou un mode change.
     static let minInterval: TimeInterval = 300
@@ -63,6 +71,7 @@ enum StatsLog {
                     num(r.measured), num(r.setpoint), r.mode,
                     r.isHeating ? "1" : "0", r.openWindow ? "1" : "0",
                     snap.thermMode, zone, num(snap.outdoorTemp),
+                    flag(r.presence), flag(r.anticipating), snap.wifi.map(String.init) ?? "",
                 ]
                 out += cols.map(escape).joined(separator: ",") + "\n"
             }
@@ -83,6 +92,7 @@ enum StatsLog {
                 try (header + "\n" + text).write(to: url, atomically: true, encoding: .utf8)
                 return
             }
+            migrateHeader()
             let h = try FileHandle(forWritingTo: url)
             defer { try? h.close() }
             try h.seekToEnd()
@@ -93,6 +103,14 @@ enum StatsLog {
     }
 
     private static func num(_ v: Double?) -> String { v.map { String(format: "%.1f", $0) } ?? "" }
+    private static func flag(_ v: Bool?) -> String { v.map { $0 ? "1" : "0" } ?? "" }
+
+    /// Passe l'en-tete a 14 colonnes si le fichier existe avec l'ancien (une seule fois).
+    private static func migrateHeader() {
+        guard var text = try? String(contentsOf: fileURL, encoding: .utf8), text.hasPrefix(oldHeader + "\n") else { return }
+        text.replaceSubrange(text.startIndex..<text.index(text.startIndex, offsetBy: oldHeader.count), with: header)
+        try? text.write(to: fileURL, atomically: true, encoding: .utf8)
+    }
 
     private static func escape(_ s: String) -> String {
         guard s.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" }) else { return s }
@@ -117,10 +135,15 @@ enum StatsLog {
             out.append(Sample(date: d, roomId: c[1], room: c[2],
                               measured: Double(c[3]), setpoint: Double(c[4]), roomMode: c[5],
                               heating: c[6] == "1", openWindow: c[7] == "1",
-                              homeMode: c[8], zone: c[9], outdoor: Double(c[10])))
+                              homeMode: c[8], zone: c[9], outdoor: Double(c[10]),
+                              presence: c.count > 11 ? bool(c[11]) : nil,
+                              anticipating: c.count > 12 ? bool(c[12]) : nil,
+                              wifi: c.count > 13 ? Int(c[13]) : nil))
         }
         return out.sorted { $0.date < $1.date }
     }
+
+    private static func bool(_ s: String) -> Bool? { s == "1" ? true : (s == "0" ? false : nil) }
 
     /// Decoupe une ligne CSV (champs entre guillemets acceptes).
     private static func parse(_ line: String) -> [String] {

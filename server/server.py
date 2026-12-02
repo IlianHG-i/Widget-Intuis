@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from zoneinfo import ZoneInfo
 
 HEADER = ["timestamp", "room_id", "room", "measured", "setpoint", "room_mode", "heating",
-          "open_window", "home_mode", "zone", "outdoor"]
+          "open_window", "home_mode", "zone", "outdoor", "presence", "anticipating", "wifi"]
 
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 API_KEY = os.environ.get("API_KEY", "")
@@ -48,13 +48,23 @@ def init_db():
             heating INTEGER NOT NULL DEFAULT 0, open_window INTEGER NOT NULL DEFAULT 0,
             home_mode TEXT NOT NULL DEFAULT '', zone TEXT NOT NULL DEFAULT '', outdoor REAL,
             PRIMARY KEY (ts, room_id))""")
+        # Colonnes ajoutees apres coup (base existante : on complete sans rien perdre)
+        have = {r[1] for r in c.execute("PRAGMA table_info(samples)")}
+        for col, typ in (("presence", "INTEGER"), ("anticipating", "INTEGER"), ("wifi", "INTEGER")):
+            if col not in have:
+                c.execute(f"ALTER TABLE samples ADD COLUMN {col} {typ}")
+
+
+COLUMNS = ("ts, room_id, room, measured, setpoint, room_mode, heating, open_window, home_mode, zone, outdoor, "
+           "presence, anticipating, wifi")
 
 
 def insert_rows(rows):
-    """rows : tuples (ts, room_id, room, measured, setpoint, room_mode, heating, open_window, home_mode, zone, outdoor)."""
+    """rows : tuples (ts, room_id, room, measured, setpoint, room_mode, heating, open_window, home_mode, zone,
+    outdoor, presence, anticipating, wifi)."""
     with db_lock, db() as c:
         before = c.total_changes
-        c.executemany("INSERT OR IGNORE INTO samples VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
+        c.executemany(f"INSERT OR IGNORE INTO samples ({COLUMNS}) VALUES ({','.join('?' * 14)})", rows)
         return c.total_changes - before
 
 
@@ -62,15 +72,27 @@ def num(v):
     return "" if v is None else f"{v:.1f}"
 
 
+def flag(v):
+    return "" if v is None else str(int(v))
+
+
+def fint(s):
+    try:
+        return int(s) if s not in ("", None) else None
+    except ValueError:
+        return None
+
+
 def export_csv(since):
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
     w.writerow(HEADER)
     with db_lock, db() as c:
-        for r in c.execute("SELECT * FROM samples WHERE ts >= ? ORDER BY ts, room", (since,)):
-            ts, rid, room, meas, sp, rmode, heat, ow, hmode, zone, outd = r
+        for r in c.execute(f"SELECT {COLUMNS} FROM samples WHERE ts >= ? ORDER BY ts, room", (since,)):
+            ts, rid, room, meas, sp, rmode, heat, ow, hmode, zone, outd, pres, anti, wifi = r
             w.writerow([datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                        rid, room, num(meas), num(sp), rmode, heat, ow, hmode, zone, num(outd)])
+                        rid, room, num(meas), num(sp), rmode, heat, ow, hmode, zone, num(outd),
+                        flag(pres), flag(anti), "" if wifi is None else wifi])
     return out.getvalue()
 
 
@@ -88,7 +110,8 @@ def import_csv(text):
             ts = int(datetime.fromisoformat(rec["timestamp"].replace("Z", "+00:00")).timestamp())
             rows.append((ts, rec["room_id"], rec["room"], fnum(rec["measured"]), fnum(rec["setpoint"]),
                          rec.get("room_mode", ""), int(rec.get("heating") or 0), int(rec.get("open_window") or 0),
-                         rec.get("home_mode", ""), rec.get("zone", ""), fnum(rec.get("outdoor"))))
+                         rec.get("home_mode", ""), rec.get("zone", ""), fnum(rec.get("outdoor")),
+                         fint(rec.get("presence")), fint(rec.get("anticipating")), fint(rec.get("wifi"))))
         except (KeyError, ValueError):
             continue
     return len(rows), insert_rows(rows)
@@ -141,7 +164,8 @@ class Intuis:
             s = s_rooms.get(r["id"], {})
             rooms.append({"id": r["id"], "name": r.get("name", r["id"]),
                           "measured": s.get("therm_measured_temperature"), "setpoint": s.get("therm_setpoint_temperature"),
-                          "mode": s.get("therm_setpoint_mode", "home"), "open": bool(s.get("open_window", False))})
+                          "mode": s.get("therm_setpoint_mode", "home"), "open": bool(s.get("open_window", False)),
+                          "presence": s.get("presence"), "anticipating": s.get("anticipating")})
 
         scheds = home.get("therm_schedules", [])
         sched = next((x for x in scheds if x.get("selected")), scheds[0] if scheds else {})
@@ -154,7 +178,8 @@ class Intuis:
         if timetable:
             cur = [t for t in timetable if t[0] <= week_min]
             zone = zones.get((cur[-1] if cur else timetable[-1])[1], "")
-        return {"mode": home.get("therm_mode", "schedule"), "zone": zone, "outdoor": outdoor, "rooms": rooms}
+        wifi = next((m["wifi_strength"] for m in st.get("modules", []) if "wifi_strength" in m), None)
+        return {"mode": home.get("therm_mode", "schedule"), "zone": zone, "outdoor": outdoor, "wifi": wifi, "rooms": rooms}
 
 
 def collector():
@@ -168,7 +193,10 @@ def collector():
             now = int(time.time())
             if sig != last_sig or now - last_ts >= MIN_INTERVAL:
                 rows = [(now, r["id"], r["name"], r["measured"], r["setpoint"], r["mode"], int(_heating(r)),
-                         int(r["open"]), snap["mode"], snap["zone"], snap["outdoor"]) for r in snap["rooms"]]
+                         int(r["open"]), snap["mode"], snap["zone"], snap["outdoor"],
+                         None if r["presence"] is None else int(bool(r["presence"])),
+                         None if r["anticipating"] is None else int(bool(r["anticipating"])),
+                         snap["wifi"]) for r in snap["rooms"]]
                 insert_rows(rows)
                 last_ts, last_sig = now, sig
                 log(f"releve : {len(rows)} pieces")

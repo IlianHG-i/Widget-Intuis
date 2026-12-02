@@ -9,6 +9,10 @@ struct Room: Codable, Identifiable, Hashable {
     var mode: String
     var endTime: Date?
     var openWindow: Bool
+    /// Presence detectee dans la piece par le radiateur (nil = inconnu)
+    var presence: Bool? = nil
+    /// Prechauffage anticipe en cours (nil = inconnu)
+    var anticipating: Bool? = nil
 
     var isHeating: Bool {
         guard let m = measured, let s = setpoint else { return false }
@@ -41,6 +45,8 @@ struct Snapshot: Codable {
     var outdoorTemp: Double?
     var defaultDuration: Int
     var fetchedAt: Date
+    /// Force du Wi-Fi de la passerelle (nil = inconnue)
+    var wifi: Int? = nil
 
     /// (jour 0 = lundi ... 6 = dimanche, minute depuis lundi 00:00) dans le fuseau de la maison
     func weekPosition(at date: Date = Date()) -> (day: Int, weekMinute: Int) {

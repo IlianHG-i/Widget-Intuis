@@ -127,7 +127,8 @@ actor IntuisClient {
                         measured: s["therm_measured_temperature"] as? Double,
                         setpoint: s["therm_setpoint_temperature"] as? Double,
                         mode: (s["therm_setpoint_mode"] as? String) ?? "home",
-                        endTime: end, openWindow: (s["open_window"] as? Bool) ?? false)
+                        endTime: end, openWindow: (s["open_window"] as? Bool) ?? false,
+                        presence: s["presence"] as? Bool, anticipating: s["anticipating"] as? Bool)
         }
 
         let schedules = (home["therm_schedules"] as? [[String: Any]]) ?? []
@@ -153,7 +154,8 @@ actor IntuisClient {
             thermMode: (home["therm_mode"] as? String) ?? "schedule",
             rooms: rooms, zones: zones, timetable: timetable, outdoorTemp: outdoor,
             defaultDuration: (home["therm_setpoint_default_duration"] as? Int) ?? 180,
-            fetchedAt: Date())
+            fetchedAt: Date(),
+            wifi: sModules.compactMap { $0["wifi_strength"] as? Int }.first)
     }
 
     // MARK: Ecriture (endpoint setstate, JSON)

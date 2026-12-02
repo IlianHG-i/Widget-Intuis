@@ -14,7 +14,7 @@ enum AppMode {
     }
 }
 
-private func hex(_ v: UInt32) -> Color {
+func hex(_ v: UInt32) -> Color {
     Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
 }
 
@@ -58,6 +58,7 @@ struct StatsView: View {
                         outdoorCard
                         modesCard
                         heatingCard
+                        InsightsView(samples: samples, period: period, rooms: rooms, roomColor: roomColor)
                     }
                 }
                 .padding(26)
@@ -569,40 +570,10 @@ struct StatsView: View {
         var id: String { "\(room)|\(start.timeIntervalSince1970)|\(label)" }
     }
 
-    /// Libelle du mode d'une piece a un releve : manuel, absent, hors-gel, ou zone du planning.
-    private func label(_ s: Sample) -> String {
-        if s.roomMode.isEmpty { return "Inconnu" }   // historique importe depuis l'API : pas de mode
-        if s.homeMode == "away" { return "Absent" }
-        if s.homeMode == "hg" { return "Hors-gel" }
-        switch s.roomMode {
-        case "manual": return "Manuel"
-        case "off": return "Éteint"
-        case "away": return "Absent"
-        case "hg": return "Hors-gel"
-        default: return s.zone.isEmpty ? "Planning" : s.zone
-        }
-    }
-
-    /// Rang (froid -> chaud) de chaque zone du planning, par nom : sert a reprendre les couleurs de l'onglet Planning.
-    private func zoneRankByName() -> [String: Double] {
-        guard let snap = Store.shared.snapshot else { return [:] }
-        let ranks = snap.zoneRanks()
-        var out: [String: Double] = [:]
-        for z in snap.zones { out[z.name.lowercased()] = ranks[z.id] }
-        return out
-    }
-
-    /// Zones du planning : meme couleur que dans le widget (zoneColor). Les autres libelles ont une couleur fixe.
-    private func modeColor(_ label: String, ranks: [String: Double]) -> Color {
-        if let r = ranks[label.lowercased()] { return zoneColor(r) }
-        switch label.lowercased() {
-        case "manuel": return hex(0xFF3DAE)
-        case "hors-gel": return hex(0x00C8FF)
-        case "éteint": return hex(0x444B5C)
-        case "inconnu": return .white.opacity(0.14)
-        default: return hex(0x9B6BFF)
-        }
-    }
+    // Libelles et couleurs des modes : voir ModeStyle (StatsInsights.swift), partages avec les autres graphiques.
+    private func label(_ s: Sample) -> String { ModeStyle.label(s) }
+    private func zoneRankByName() -> [String: Double] { ModeStyle.zoneRanks() }
+    private func modeColor(_ label: String, ranks: [String: Double]) -> Color { ModeStyle.color(label, ranks: ranks) }
 
     private var segments: [Segment] {
         var out: [Segment] = []
@@ -754,7 +725,7 @@ struct StatsView: View {
 
 /// Porte l'etat de survol d'UN graphe : survoler ne redessine que ce graphe, pas toute la fenetre
 /// (le fond flou et les autres cartes clignotaient quand l'etat vivait dans la vue parente).
-private struct Hover<Content: View>: View {
+struct Hover<Content: View>: View {
     @State private var value: Date?
     private let content: (Binding<Date?>) -> Content
     init(@ViewBuilder _ content: @escaping (Binding<Date?>) -> Content) { self.content = content }

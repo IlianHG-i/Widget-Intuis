@@ -97,7 +97,7 @@ struct TopBar: View {
         }.buttonStyle(.plain)
     }
 
-    /// « Soir » : je suis a l'appart ce soir -> 18 °C partout jusqu'a 22h. Un second clic revient au planning (15 °C des 17h30).
+    /// « Soir » : Comfort+ (18 °C) de 17h30 a 22h au lieu de 15 °C jusqu'a 20h. Un second clic revient au planning.
     private func eveningButton(label: Bool) -> some View {
         let state = Evening.state(entry.snapshot, now: entry.date)
         let available = state != .off || Evening.end(after: entry.date) != nil
@@ -105,7 +105,7 @@ struct TopBar: View {
         return Button(intent: ToggleEveningIntent()) {
             HStack(spacing: 3) {
                 Image(systemName: state == .off ? "house" : "house.fill").font(.system(size: 10, weight: .semibold))
-                if label { Text(state == .on ? "18°" : state == .armed ? "20h" : "Soir").font(.system(size: 10, weight: .semibold)) }
+                if label { Text(state == .on ? "18°" : state == .armed ? "17h30" : "Soir").font(.system(size: 10, weight: .semibold)) }
             }
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(Capsule().fill(state == .on ? orange : state == .armed ? orange.opacity(0.18) : ink.tint(0.10)))
@@ -618,7 +618,7 @@ struct WeekTimetable: View {
                                     .offset(x: W * seg.start)
                             }
                             if d == pos.day, let o = overlay {
-                                // Bouton « Soir » : 18 °C de 20h a 22h (arme = plus pale avec un liseré)
+                                // Bouton « Soir » : 18 °C des 17h30 au lieu de 20h (arme = plus pale avec un liseré)
                                 Rectangle().fill(eveningColor(ranks).opacity(o.armed ? 0.6 : 1))
                                     .overlay(Rectangle().stroke(eveningColor(ranks), lineWidth: o.armed ? 1 : 0))
                                     .frame(width: max(W * (o.end - o.start), 0.5))

@@ -19,18 +19,8 @@ enum Actions {
         } catch {
             Store.shared.lastError = error.localizedDescription
         }
-        await applyArmedEvening()
+        await cleanupEvening()
         await refreshEnergy()
-    }
-
-    /// Bouton « Soir » arme : des 20h, les pieces passent a 18 °C jusqu'a 22h. Appele a chaque relecture
-    /// (l'app relit toutes les 30 s), donc le declenchement a lieu dans la minute qui suit 20h.
-    static func applyArmedEvening() async {
-        let now = Date()
-        guard Evening.isArmed(now: now), let start = Evening.start(on: now), now >= start,
-              let snap = Store.shared.snapshot, let end = Evening.end(after: now) else { return }
-        Store.shared.eveningArmedDay = nil
-        if !Evening.isOn(snap, now: now) { await turnOnEvening(snap, until: end) }
     }
 
     /// Consommation des 7 derniers jours, par heure (aujourd'hui et hier pour l'affichage, le reste pour estimer la
@@ -76,48 +66,47 @@ enum Actions {
         })
     }
 
-    /// Bouton « Soir » : eteint -> avant 20h il s'arme, de 20h a 22h il chauffe a 18 °C tout de suite ;
-    /// arme ou allume -> annule (retour au planning).
+    /// Bouton « Soir » : modifie le planning du jour (comme le Weekend). Eteint -> Comfort+ des 17h30 jusqu'a 22h ;
+    /// allume -> retour au planning normal (Soir 17h30-20h, Comfort+ 20h-22h). Sans effet apres 22h.
     static func toggleEvening() async {
         guard let snap = Store.shared.snapshot else { await refresh(); return }
         let now = Date()
-        switch Evening.state(snap, now: now) {
-        case .on:
-            Store.shared.eveningArmedDay = nil
-            await turnOffEvening(snap)
-        case .armed:
-            Store.shared.eveningArmedDay = nil
-        case .off:
-            guard let end = Evening.end(after: now), let start = Evening.start(on: now) else { return }
-            if now < start {
-                Store.shared.eveningArmedDay = Evening.dayKey(now)
-            } else {
-                await turnOnEvening(snap, until: end)
+        guard let comfort = Evening.comfortZone(snap.zones), let soir = Evening.soirZone(snap.zones) else {
+            Store.shared.lastError = "Zones Comfort+ / Soir introuvables dans le planning"
+            return
+        }
+        let day = Evening.dayIndex(now)
+        if Evening.isOn(snap, now: now) {
+            await syncEveningTimetable(Evening.restored(snap.timetable, day: day, comfort: comfort.id, soir: soir.id))
+        } else if Evening.end(after: now) != nil {
+            guard let tt = Evening.overridden(snap.timetable, day: day, comfort: comfort.id) else {
+                Store.shared.lastError = "Pas de creneau a 17h30 aujourd'hui (Weekend actif ?)"
+                return
             }
+            await syncEveningTimetable(tt)
         }
     }
 
-    private static func turnOnEvening(_ snap: Snapshot, until end: Date) async {
-        let temps = Dictionary(uniqueKeysWithValues: snap.rooms.map { ($0.id, Evening.temp) })
-        Store.shared.eveningOnAt = Date()
-        await run(optimistic: { s in
-            for i in s.rooms.indices { s.rooms[i].setpoint = Evening.temp; s.rooms[i].mode = "manual"; s.rooms[i].endTime = end }
-        }, call: { s in
-            try await IntuisClient.shared.setRoomTemps(homeId: s.homeId, temps: temps, until: end)
-        })
+    /// Apres 22h (ou un autre jour) : remet le planning normal sur tous les jours que le bouton avait forces.
+    /// Sans etat local : le motif « Comfort+ a 17h30, rien a 20h » suffit a les reconnaitre, quel que soit le conteneur (app ou widget).
+    static func cleanupEvening() async {
+        guard let snap = Store.shared.snapshot, snap.timetable.count > 0,
+              let comfort = Evening.comfortZone(snap.zones), let soir = Evening.soirZone(snap.zones) else { return }
+        let now = Date()
+        let today = Evening.dayIndex(now)
+        let beforeEnd = Evening.end(after: now) != nil
+        var tt = snap.timetable
+        var changed = false
+        for d in 0..<7 where Evening.isOverridden(tt, day: d, comfort: comfort.id) && !(d == today && beforeEnd) {
+            tt = Evening.restored(tt, day: d, comfort: comfort.id, soir: soir.id)
+            changed = true
+        }
+        if changed { await syncEveningTimetable(tt) }
     }
 
-    private static func turnOffEvening(_ snap: Snapshot) async {
-        let zone = snap.currentZone()
-        let ids = snap.rooms.map(\.id)
-        Store.shared.eveningOnAt = nil
-        await run(optimistic: { s in
-            for i in s.rooms.indices {
-                s.rooms[i].mode = "home"
-                if let t = zone?.temps[s.rooms[i].id] { s.rooms[i].setpoint = t }
-            }
-        }, call: { s in
-            try await IntuisClient.shared.roomsBackToSchedule(homeId: s.homeId, roomIds: ids)
+    private static func syncEveningTimetable(_ tt: [TimetableEntry]) async {
+        await run(optimistic: { $0.timetable = tt }, call: { s in
+            try await IntuisClient.shared.syncTimetable(homeId: s.homeId, timetable: tt)
         })
     }
 

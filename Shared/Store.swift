@@ -84,18 +84,6 @@ final class Store {
         }
     }
 
-    /// Bouton « Soir » arme : jour concerne (« yyyy-MM-dd »). Les pieces passent a 18 °C a 20h ce jour-la.
-    var eveningArmedDay: String? {
-        get { d.string(forKey: "eveningArmedDay") }
-        set { d.set(newValue, forKey: "eveningArmedDay"); changed() }
-    }
-
-    /// Moment ou le bouton « Soir » a ete allume (pour dessiner la plage 18 °C dans le planning).
-    var eveningOnAt: Date? {
-        get { d.object(forKey: "eveningOnAt") == nil ? nil : Date(timeIntervalSince1970: d.double(forKey: "eveningOnAt")) }
-        set { d.set(newValue?.timeIntervalSince1970, forKey: "eveningOnAt") }
-    }
-
     var tokenData: Data? {
         get { d.data(forKey: "token") }
         set { d.set(newValue, forKey: "token") }

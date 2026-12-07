@@ -1,71 +1,70 @@
 import Foundation
 
-/// Bouton « Soir » du widget (la maison). Le planning fait deja :
+/// Bouton « Soir » du widget (la maison). Le planning fait par defaut :
 ///   17h30 -> 20h : zone « Soir » (15 °C partout)
 ///   20h  -> 22h : Comfort+ (18 °C)
-/// Le bouton force le Comfort+ (18 °C) de 17h30 a 22h :
-///  - avant 17h30 : arme (le 18 °C demarre tout seul a 17h30, voir `Actions.applyArmedEvening`)
-///  - de 17h30 a 22h : 18 °C tout de suite, en manuel jusqu'a 22h (le serveur repasse seul au planning ensuite)
-///  - un clic sur un bouton arme ou allume l'annule (retour au planning)
+/// Le bouton modifie le planning DU JOUR (comme le Weekend) : Comfort+ des 17h30 jusqu'a 22h.
+/// Visible tout de suite dans l'appli Intuis, et le serveur l'applique meme si l'app du Mac est fermee.
+/// Un second clic, ou la premiere relecture apres 22h (`Actions.cleanupEvening`), remet le planning normal.
 enum Evening {
-    static let temp = 18.0
     static let startMinute = 17 * 60 + 30     // debut du creneau Soir
-    static let comfortMinute = 20 * 60        // le planning passe a 18 °C tout seul a 20h
+    static let comfortMinute = 20 * 60        // le planning passe a Comfort+ tout seul a 20h
     static let endHour = 22
 
-    enum State { case off, armed, on }
+    enum State { case off, on }
 
-    private static func at(minute: Int, on day: Date, _ calendar: Calendar) -> Date? {
-        calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: day)
+    /// Lundi = 0 ... dimanche = 6 (comme les offsets de la timetable).
+    static func dayIndex(_ date: Date, calendar: Calendar = .current) -> Int {
+        (calendar.component(.weekday, from: date) + 5) % 7
     }
-
-    static func dayKey(_ date: Date, calendar: Calendar = .current) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
-    }
-
-    /// 17h30 aujourd'hui.
-    static func start(on now: Date, calendar: Calendar = .current) -> Date? { at(minute: startMinute, on: now, calendar) }
 
     /// 22h aujourd'hui ; nil si c'est deja passe (le bouton ne fait alors rien : la nuit reprend la main).
     static func end(after now: Date, calendar: Calendar = .current) -> Date? {
-        guard let end = at(minute: endHour * 60, on: now, calendar), end > now else { return nil }
+        guard let end = calendar.date(bySettingHour: endHour, minute: 0, second: 0, of: now), end > now else { return nil }
         return end
     }
 
-    /// Allume = toutes les pieces en manuel a 18 °C, finissant a 22h (a 2 min pres).
-    static func isOn(_ snap: Snapshot, now: Date, calendar: Calendar = .current) -> Bool {
-        guard !snap.rooms.isEmpty, let end = at(minute: endHour * 60, on: now, calendar) else { return false }
-        for r in snap.rooms {
-            guard r.mode == "manual", r.setpoint == temp, let t = r.endTime else { return false }
-            if abs(t.timeIntervalSince(end)) >= 120 { return false }
-        }
-        return true
+    /// Zone Comfort+ (par son nom, sinon une zone a 18 °C partout).
+    static func comfortZone(_ zones: [Zone]) -> Zone? {
+        zones.first { $0.name == "Comfort+" } ?? zones.first { !$0.temps.isEmpty && $0.temps.values.allSatisfy { $0 == 18 } }
     }
 
-    static func isArmed(now: Date, calendar: Calendar = .current) -> Bool {
-        Store.shared.eveningArmedDay == dayKey(now, calendar: calendar) && end(after: now, calendar: calendar) != nil
+    static func soirZone(_ zones: [Zone]) -> Zone? { zones.first { $0.name == "Soir" } }
+
+    /// Le jour est « force » : Comfort+ des 17h30 et plus d'entree a 20h (sinon deux zones identiques de suite).
+    static func isOverridden(_ tt: [TimetableEntry], day: Int, comfort: Int) -> Bool {
+        let base = day * 1440
+        return tt.contains { $0.offset == base + startMinute && $0.zoneId == comfort }
+            && !tt.contains { $0.offset == base + comfortMinute }
+    }
+
+    /// Planning avec le jour force en Comfort+ des 17h30 ; nil si ce jour n'a pas de creneau a 17h30 (Weekend actif...).
+    static func overridden(_ tt: [TimetableEntry], day: Int, comfort: Int) -> [TimetableEntry]? {
+        let base = day * 1440
+        guard let soir = tt.first(where: { $0.offset == base + startMinute }), soir.zoneId != comfort else { return nil }
+        var out = tt.filter { $0.offset != base + startMinute }
+        out.append(TimetableEntry(zoneId: comfort, offset: base + startMinute))
+        out.removeAll { $0.offset == base + comfortMinute && $0.zoneId == comfort }
+        return out.sorted { $0.offset < $1.offset }
+    }
+
+    /// Planning normal du jour : Soir a 17h30, Comfort+ a 20h.
+    static func restored(_ tt: [TimetableEntry], day: Int, comfort: Int, soir: Int) -> [TimetableEntry] {
+        let base = day * 1440
+        var out = tt.filter { $0.offset != base + startMinute && $0.offset != base + comfortMinute }
+        out.append(TimetableEntry(zoneId: soir, offset: base + startMinute))
+        out.append(TimetableEntry(zoneId: comfort, offset: base + comfortMinute))
+        return out.sorted { $0.offset < $1.offset }
+    }
+
+    /// Allume = aujourd'hui est force et il n'est pas encore 22h.
+    static func isOn(_ snap: Snapshot, now: Date, calendar: Calendar = .current) -> Bool {
+        guard end(after: now, calendar: calendar) != nil, let comfort = comfortZone(snap.zones) else { return false }
+        return isOverridden(snap.timetable, day: dayIndex(now, calendar: calendar), comfort: comfort.id)
     }
 
     static func state(_ snap: Snapshot?, now: Date) -> State {
         if let snap, isOn(snap, now: now) { return .on }
-        return isArmed(now: now) ? .armed : .off
-    }
-
-    /// Plage 18 °C ajoutee par le bouton, a superposer au planning (fractions de la journee) ; nil si eteint.
-    /// De 20h a 22h le planning est deja a 18 °C : seule la plage 17h30 -> 20h change (arme) ; allume, on va jusqu'a 22h.
-    struct Overlay { var start: Double; var end: Double; var armed: Bool }
-
-    static func overlay(_ snap: Snapshot?, now: Date, calendar: Calendar = .current) -> Overlay? {
-        let st = state(snap, now: now)
-        guard st != .off, let begin = start(on: now, calendar: calendar),
-              let comfort = at(minute: comfortMinute, on: now, calendar),
-              let finish = at(minute: endHour * 60, on: now, calendar) else { return nil }
-        var from = begin
-        if st == .on, let t = Store.shared.eveningOnAt, t > begin, t < finish { from = t }   // allume apres 17h30
-        let to = st == .armed ? comfort : finish
-        let day0 = calendar.startOfDay(for: now)
-        func frac(_ d: Date) -> Double { d.timeIntervalSince(day0) / 86_400 }
-        return Overlay(start: frac(from), end: frac(to), armed: st == .armed)
+        return .off
     }
 }

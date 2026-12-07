@@ -28,7 +28,7 @@ struct IntuisWidgetView: View {
             TopBar(entry: entry)
             if let snap = entry.snapshot {
                 if entry.tab == "planning" {
-                    PlanningView(snap: snap, now: entry.date)
+                    PlanningView(snap: snap)
                 } else if entry.tab.hasPrefix("energy") {
                     EnergyView(buckets: entry.energy, now: entry.date, week: entry.tab == "energy-week")
                 } else {
@@ -97,20 +97,19 @@ struct TopBar: View {
         }.buttonStyle(.plain)
     }
 
-    /// « Soir » : Comfort+ (18 °C) de 17h30 a 22h au lieu de 15 °C jusqu'a 20h. Un second clic revient au planning.
+    /// « Soir » : modifie le planning du jour, Comfort+ (18 °C) de 17h30 a 22h au lieu de 15 °C jusqu'a 20h. Un second clic le remet.
     private func eveningButton(label: Bool) -> some View {
-        let state = Evening.state(entry.snapshot, now: entry.date)
-        let available = state != .off || Evening.end(after: entry.date) != nil
+        let on = Evening.state(entry.snapshot, now: entry.date) == .on
+        let available = on || Evening.end(after: entry.date) != nil
         let orange = Color(red: 1.0, green: 0.54, blue: 0.0)
         return Button(intent: ToggleEveningIntent()) {
             HStack(spacing: 3) {
-                Image(systemName: state == .off ? "house" : "house.fill").font(.system(size: 10, weight: .semibold))
-                if label { Text(state == .on ? "18°" : state == .armed ? "17h30" : "Soir").font(.system(size: 10, weight: .semibold)) }
+                Image(systemName: on ? "house.fill" : "house").font(.system(size: 10, weight: .semibold))
+                if label { Text(on ? "18°" : "Soir").font(.system(size: 10, weight: .semibold)) }
             }
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(Capsule().fill(state == .on ? orange : state == .armed ? orange.opacity(0.18) : ink.tint(0.10)))
-            .overlay(Capsule().stroke(state == .armed ? orange : Color.clear, lineWidth: 1))
-            .foregroundStyle(state == .on ? Color.white : state == .armed ? orange : ink.text.opacity(available ? 0.75 : 0.3))
+            .background(Capsule().fill(on ? orange : ink.tint(0.10)))
+            .foregroundStyle(on ? Color.white : ink.text.opacity(available ? 0.75 : 0.3))
         }.buttonStyle(.plain)
     }
 
@@ -503,7 +502,6 @@ struct GlassSlider: View {
 
 struct PlanningView: View {
     let snap: Snapshot
-    var now: Date = Date()
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -521,7 +519,7 @@ struct PlanningView: View {
                     Text("Aucun planning trouvé").font(.caption2).foregroundStyle(.secondary)
                     Spacer()
                 } else {
-                    WeekTimetable(snap: snap, now: now)
+                    WeekTimetable(snap: snap)
                 }
                 legend
             }
@@ -587,20 +585,12 @@ func zoneColor(_ rank: Double) -> Color { Theme.color(for: 10 + 15 * rank) }
 /// Le trait blanc = maintenant (sur la ligne du jour en cours).
 struct WeekTimetable: View {
     let snap: Snapshot
-    var now: Date = Date()
     @Environment(\.colorScheme) private var scheme
     private static let days = ["L", "M", "M", "J", "V", "S", "D"]
-
-    /// Couleur de la zone a 18 °C (le Comfort+ du matin), pour la plage « je reste ce soir ».
-    private func eveningColor(_ ranks: [Int: Double]) -> Color {
-        let zone = snap.zones.first { !$0.temps.isEmpty && $0.temps.values.allSatisfy { $0 == Evening.temp } }
-        return zoneColor(zone.flatMap { ranks[$0.id] } ?? 0.6)
-    }
 
     var body: some View {
         let ranks = snap.zoneRanks()
         let pos = snap.weekPosition()
-        let overlay = Evening.overlay(snap, now: now)
         let nowFrac = Double(pos.weekMinute - pos.day * 1440) / 1440
         VStack(spacing: 2) {
             ForEach(0..<7, id: \.self) { d in
@@ -616,13 +606,6 @@ struct WeekTimetable: View {
                                 Rectangle().fill(zoneColor(ranks[seg.zoneId] ?? 0.5))
                                     .frame(width: max(W * (seg.end - seg.start), 0.5))
                                     .offset(x: W * seg.start)
-                            }
-                            if d == pos.day, let o = overlay {
-                                // Bouton « Soir » : 18 °C des 17h30 au lieu de 20h (arme = plus pale avec un liseré)
-                                Rectangle().fill(eveningColor(ranks).opacity(o.armed ? 0.6 : 1))
-                                    .overlay(Rectangle().stroke(eveningColor(ranks), lineWidth: o.armed ? 1 : 0))
-                                    .frame(width: max(W * (o.end - o.start), 0.5))
-                                    .offset(x: W * o.start)
                             }
                             if d == pos.day {
                                 Rectangle().fill(Ink(scheme).text).frame(width: 1.5)

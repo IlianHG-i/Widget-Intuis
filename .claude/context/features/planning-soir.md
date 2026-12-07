@@ -1,5 +1,7 @@
 # planning-soir
 
+> Obsolete : la superposition a ete retiree (branche fix/soir-confort-20h). Le bouton modifie maintenant le vrai planning, qui s'affiche tel quel. Voir soir-confort-20h.md.
+
 ## Objectif
 Montrer dans l'onglet Planning que ce soir on chauffe a 18 °C quand le bouton « Soir » (je ne vais pas a la salle) est arme ou allume.
 

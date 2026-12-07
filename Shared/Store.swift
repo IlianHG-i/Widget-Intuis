@@ -84,6 +84,12 @@ final class Store {
         }
     }
 
+    /// Bouton « Soir » arme : jour concerne (« yyyy-MM-dd »). Les pieces passent a 18 °C a 20h ce jour-la.
+    var eveningArmedDay: String? {
+        get { d.string(forKey: "eveningArmedDay") }
+        set { d.set(newValue, forKey: "eveningArmedDay"); changed() }
+    }
+
     var tokenData: Data? {
         get { d.data(forKey: "token") }
         set { d.set(newValue, forKey: "token") }

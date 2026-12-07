@@ -99,16 +99,18 @@ struct TopBar: View {
 
     /// « Soir » : je suis a l'appart ce soir -> 18 °C partout jusqu'a 22h. Un second clic revient au planning (15 °C des 17h30).
     private func eveningButton(label: Bool) -> some View {
-        let on = entry.snapshot.map { Evening.isOn($0, now: entry.date) } ?? false
-        let available = on || Evening.end(after: entry.date) != nil
+        let state = Evening.state(entry.snapshot, now: entry.date)
+        let available = state != .off || Evening.end(after: entry.date) != nil
+        let orange = Color(red: 1.0, green: 0.54, blue: 0.0)
         return Button(intent: ToggleEveningIntent()) {
             HStack(spacing: 3) {
-                Image(systemName: on ? "house.fill" : "house").font(.system(size: 10, weight: .semibold))
-                if label { Text(on ? "18°" : "Soir").font(.system(size: 10, weight: .semibold)) }
+                Image(systemName: state == .off ? "house" : "house.fill").font(.system(size: 10, weight: .semibold))
+                if label { Text(state == .on ? "18°" : state == .armed ? "20h" : "Soir").font(.system(size: 10, weight: .semibold)) }
             }
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(Capsule().fill(on ? Color(red: 1.0, green: 0.54, blue: 0.0) : ink.tint(0.10)))
-            .foregroundStyle(on ? Color.white : ink.text.opacity(available ? 0.75 : 0.3))
+            .background(Capsule().fill(state == .on ? orange : state == .armed ? orange.opacity(0.18) : ink.tint(0.10)))
+            .overlay(Capsule().stroke(state == .armed ? orange : Color.clear, lineWidth: 1))
+            .foregroundStyle(state == .on ? Color.white : state == .armed ? orange : ink.text.opacity(available ? 0.75 : 0.3))
         }.buttonStyle(.plain)
     }
 

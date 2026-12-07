@@ -162,7 +162,7 @@ enum Actions {
         })
     }
 
-    /// Bouton Weekend a 3 etats : 0 normal -> 1 coupe des samedi 19h30 -> 2 coupe des vendredi 19h30 -> retour au planning d'origine.
+    /// Bouton Weekend a 3 etats : 0 normal -> 1 coupe des samedi 17h30 -> 2 coupe des vendredi 17h30 -> retour au planning d'origine.
     static func toggleWeekend() async {
         guard let snap = Store.shared.snapshot, let off = Weekend.offZoneId(snap.zones) else { return }
         let level = Weekend.level(snap.timetable, off: off)

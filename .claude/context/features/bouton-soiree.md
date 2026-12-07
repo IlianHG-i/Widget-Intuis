@@ -19,4 +19,4 @@ Un bouton dans le widget pour choisir si on chauffe ce soir : chauffage de base 
 
 ## TODOs
 - Verifier a l'oeil sur le bureau.
-- Le mode Weekend coupe a partir de 19h30 : le vendredi, le creneau Soir (15 °C) tient donc de 17h30 a 19h30 avant la coupure.
+- (fait, branche fix/weekend-17h30) Le mode Weekend coupait a partir de 19h30 : il restait un bout de « Soir » (15 °C) de 17h30 a 19h30 avant la coupure. Debut et fin de coupure passes a 17h30 (`Weekend.eveningStart`) : sam. 17h30 -> dim. 17h30 (niveau 1) et ven. 17h30 -> dim. 17h30 (niveau 2). Simule sur le vrai planning : coupure, restauration identique et plan de secours OK. Ancienne sauvegarde locale (fenetre 19h30) ignoree automatiquement.

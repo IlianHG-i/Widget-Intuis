@@ -552,10 +552,10 @@ struct PlanningView: View {
             .buttonStyle(.plain)
     }
 
-    /// Weekend a 3 etats : normal -> coupe des samedi 19h30 -> coupe des vendredi 19h30 -> normal.
+    /// Weekend a 3 etats : normal -> coupe des samedi 17h30 -> coupe des vendredi 17h30 -> normal.
     private var weekendButton: some View {
         let level = Weekend.offZoneId(snap.zones).map { Weekend.level(snap.timetable, off: $0) } ?? 0
-        let sub: String? = level == 2 ? "dès ven. 19h30" : (level == 1 ? "dès sam. 19h30" : nil)
+        let sub: String? = level == 2 ? "dès ven. 17h30" : (level == 1 ? "dès sam. 17h30" : nil)
         return Button(intent: WeekendIntent()) { modeLabel("Weekend", "house.slash", active: level > 0, subtitle: sub) }
             .buttonStyle(.plain)
     }

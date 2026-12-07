@@ -86,8 +86,8 @@ The app records the state of every room in a CSV file (one row per room, at most
 
 The **Weekend** button has three states, one per click:
 
-1. **Saturday evening**: no heating from Saturday 7:30 pm to Sunday 7:30 pm.
-2. **Friday evening too**: no heating from Friday 7:30 pm to Sunday 7:30 pm.
+1. **Saturday evening**: no heating from Saturday 5:30 pm to Sunday 5:30 pm.
+2. **Friday evening too**: no heating from Friday 5:30 pm to Sunday 5:30 pm.
 3. **Back** to the original schedule.
 
 It **edits your real Intuis schedule** (it replaces the time slots in that window with the "Away" zone, *Absent*), then restores the exact original slots on the third click. To keep this safe:

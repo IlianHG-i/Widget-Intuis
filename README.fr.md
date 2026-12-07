@@ -86,8 +86,8 @@ L'app note l'état de chaque pièce dans un fichier CSV (une ligne par pièce, a
 
 Le bouton **Weekend** a trois états, à chaque clic :
 
-1. **Samedi soir** : plus de chauffage du samedi 19h30 au dimanche 19h30.
-2. **Vendredi soir aussi** : plus de chauffage dès le vendredi 19h30, jusqu'au dimanche 19h30.
+1. **Samedi soir** : plus de chauffage du samedi 17h30 au dimanche 17h30.
+2. **Vendredi soir aussi** : plus de chauffage dès le vendredi 17h30, jusqu'au dimanche 17h30.
 3. **Retour** au planning d'origine.
 
 Il **modifie ton vrai planning Intuis** (il remplace les plages de la fenêtre par la zone « Absent »), puis remet exactement les plages d'origine au troisième clic. Pour que ce soit sûr :

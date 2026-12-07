@@ -70,7 +70,7 @@ final class Store {
     }
 
     /// Plages d'origine du planning remplacees par le mode Weekend (pour les restaurer).
-    /// Valable uniquement si elle couvre la fenetre actuelle (depuis vendredi 19h30) : une sauvegarde
+    /// Valable uniquement si elle couvre la fenetre actuelle (depuis vendredi 17h30) : une sauvegarde
     /// d'une ancienne version (fenetre plus courte) est ignoree et remplacee par le plan de secours.
     var weekendBackup: [TimetableEntry]? {
         get {

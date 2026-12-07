@@ -2,13 +2,15 @@ import Foundation
 
 /// Bouton "Weekend" a 3 etats, en modifiant le planning :
 ///  0 = planning normal
-///  1 = plus de chauffage du samedi 19h30 au dimanche 19h30
-///  2 = plus de chauffage du vendredi 19h30 au dimanche 19h30
+///  1 = plus de chauffage du samedi 17h30 au dimanche 17h30
+///  2 = plus de chauffage du vendredi 17h30 au dimanche 17h30
+/// 17h30 = debut du creneau « Soir » du planning (sinon il resterait un bout de soiree a 15 °C avant la coupure).
 /// Un clic passe a l'etat suivant ; apres l'etat 2 on restaure exactement les plages d'origine.
 enum Weekend {
-    static let fridayStart = 4 * 1440 + 19 * 60 + 30     // vendredi 19h30 (minutes depuis lundi 00:00)
-    static let saturdayStart = 5 * 1440 + 19 * 60 + 30   // samedi 19h30
-    static let end = 6 * 1440 + 19 * 60 + 30             // dimanche 19h30
+    static let eveningStart = 17 * 60 + 30                // 17h30, minutes depuis minuit
+    static let fridayStart = 4 * 1440 + eveningStart      // vendredi 17h30 (minutes depuis lundi 00:00)
+    static let saturdayStart = 5 * 1440 + eveningStart    // samedi 17h30
+    static let end = 6 * 1440 + eveningStart              // dimanche 17h30
 
     static func start(forLevel level: Int) -> Int { level >= 2 ? fridayStart : saturdayStart }
 
@@ -45,7 +47,7 @@ enum Weekend {
         return 0
     }
 
-    /// Plages d'origine a conserver (toute la fenetre vendredi 19h30 -> dimanche 19h30).
+    /// Plages d'origine a conserver (toute la fenetre vendredi 17h30 -> dimanche 17h30).
     static func backup(of tt: [TimetableEntry]) -> [TimetableEntry] {
         sorted(tt).filter { $0.offset >= fridayStart && $0.offset <= end }
     }
@@ -66,7 +68,7 @@ enum Weekend {
     static func fallbackBackup(from tt: [TimetableEntry]) -> [TimetableEntry] {
         let fri = 4 * 1440
         let friday = sorted(tt).filter { $0.offset >= fri && $0.offset < fri + 1440 }
-        let eveningToday = friday.filter { $0.offset - fri >= 19 * 60 + 30 }
+        let eveningToday = friday.filter { $0.offset - fri >= eveningStart }
         let sat = friday.map { TimetableEntry(zoneId: $0.zoneId, offset: $0.offset + 1440) }
         let sun = friday.map { TimetableEntry(zoneId: $0.zoneId, offset: $0.offset + 2880) }.filter { $0.offset <= end }
         return eveningToday + sat + sun

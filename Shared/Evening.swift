@@ -48,4 +48,17 @@ enum Evening {
         if let snap, isOn(snap, now: now) { return .on }
         return isArmed(now: now) ? .armed : .off
     }
+
+    /// Plage 18 °C d'aujourd'hui a superposer au planning (fractions de la journee) ; nil si le bouton est eteint.
+    struct Overlay { var start: Double; var end: Double; var armed: Bool }
+
+    static func overlay(_ snap: Snapshot?, now: Date, calendar: Calendar = .current) -> Overlay? {
+        let st = state(snap, now: now)
+        guard st != .off, let begin = start(on: now, calendar: calendar), let finish = at(hour: endHour, on: now, calendar) else { return nil }
+        var from = begin
+        if st == .on, let t = Store.shared.eveningOnAt, t > begin, t < finish { from = t }   // allume apres 20h
+        let day0 = calendar.startOfDay(for: now)
+        func frac(_ d: Date) -> Double { d.timeIntervalSince(day0) / 86_400 }
+        return Overlay(start: frac(from), end: frac(finish), armed: st == .armed)
+    }
 }

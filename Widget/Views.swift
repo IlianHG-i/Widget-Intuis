@@ -28,7 +28,7 @@ struct IntuisWidgetView: View {
             TopBar(entry: entry)
             if let snap = entry.snapshot {
                 if entry.tab == "planning" {
-                    PlanningView(snap: snap)
+                    PlanningView(snap: snap, now: entry.date)
                 } else if entry.tab.hasPrefix("energy") {
                     EnergyView(buckets: entry.energy, now: entry.date, week: entry.tab == "energy-week")
                 } else {
@@ -503,6 +503,7 @@ struct GlassSlider: View {
 
 struct PlanningView: View {
     let snap: Snapshot
+    var now: Date = Date()
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -520,7 +521,7 @@ struct PlanningView: View {
                     Text("Aucun planning trouvé").font(.caption2).foregroundStyle(.secondary)
                     Spacer()
                 } else {
-                    WeekTimetable(snap: snap)
+                    WeekTimetable(snap: snap, now: now)
                 }
                 legend
             }
@@ -586,12 +587,20 @@ func zoneColor(_ rank: Double) -> Color { Theme.color(for: 10 + 15 * rank) }
 /// Le trait blanc = maintenant (sur la ligne du jour en cours).
 struct WeekTimetable: View {
     let snap: Snapshot
+    var now: Date = Date()
     @Environment(\.colorScheme) private var scheme
     private static let days = ["L", "M", "M", "J", "V", "S", "D"]
+
+    /// Couleur de la zone a 18 °C (le Comfort+ du matin), pour la plage « je reste ce soir ».
+    private func eveningColor(_ ranks: [Int: Double]) -> Color {
+        let zone = snap.zones.first { !$0.temps.isEmpty && $0.temps.values.allSatisfy { $0 == Evening.temp } }
+        return zoneColor(zone.flatMap { ranks[$0.id] } ?? 0.6)
+    }
 
     var body: some View {
         let ranks = snap.zoneRanks()
         let pos = snap.weekPosition()
+        let overlay = Evening.overlay(snap, now: now)
         let nowFrac = Double(pos.weekMinute - pos.day * 1440) / 1440
         VStack(spacing: 2) {
             ForEach(0..<7, id: \.self) { d in
@@ -607,6 +616,13 @@ struct WeekTimetable: View {
                                 Rectangle().fill(zoneColor(ranks[seg.zoneId] ?? 0.5))
                                     .frame(width: max(W * (seg.end - seg.start), 0.5))
                                     .offset(x: W * seg.start)
+                            }
+                            if d == pos.day, let o = overlay {
+                                // Bouton « Soir » : 18 °C de 20h a 22h (arme = plus pale avec un liseré)
+                                Rectangle().fill(eveningColor(ranks).opacity(o.armed ? 0.6 : 1))
+                                    .overlay(Rectangle().stroke(eveningColor(ranks), lineWidth: o.armed ? 1 : 0))
+                                    .frame(width: max(W * (o.end - o.start), 0.5))
+                                    .offset(x: W * o.start)
                             }
                             if d == pos.day {
                                 Rectangle().fill(Ink(scheme).text).frame(width: 1.5)

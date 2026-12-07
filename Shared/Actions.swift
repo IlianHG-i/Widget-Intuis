@@ -99,6 +99,7 @@ enum Actions {
 
     private static func turnOnEvening(_ snap: Snapshot, until end: Date) async {
         let temps = Dictionary(uniqueKeysWithValues: snap.rooms.map { ($0.id, Evening.temp) })
+        Store.shared.eveningOnAt = Date()
         await run(optimistic: { s in
             for i in s.rooms.indices { s.rooms[i].setpoint = Evening.temp; s.rooms[i].mode = "manual"; s.rooms[i].endTime = end }
         }, call: { s in
@@ -109,6 +110,7 @@ enum Actions {
     private static func turnOffEvening(_ snap: Snapshot) async {
         let zone = snap.currentZone()
         let ids = snap.rooms.map(\.id)
+        Store.shared.eveningOnAt = nil
         await run(optimistic: { s in
             for i in s.rooms.indices {
                 s.rooms[i].mode = "home"

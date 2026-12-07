@@ -65,6 +65,31 @@ enum Actions {
         })
     }
 
+    /// Bouton « Soir » : allume = 18 °C partout jusqu'a 22h, eteint = retour au planning.
+    static func toggleEvening() async {
+        guard let snap = Store.shared.snapshot else { await refresh(); return }
+        let now = Date()
+        if Evening.isOn(snap, now: now) {
+            let zone = snap.currentZone()
+            let ids = snap.rooms.map(\.id)
+            await run(optimistic: { s in
+                for i in s.rooms.indices {
+                    s.rooms[i].mode = "home"
+                    if let t = zone?.temps[s.rooms[i].id] { s.rooms[i].setpoint = t }
+                }
+            }, call: { s in
+                try await IntuisClient.shared.roomsBackToSchedule(homeId: s.homeId, roomIds: ids)
+            })
+        } else if let end = Evening.end(after: now) {
+            let temps = Dictionary(uniqueKeysWithValues: snap.rooms.map { ($0.id, Evening.temp) })
+            await run(optimistic: { s in
+                for i in s.rooms.indices { s.rooms[i].setpoint = Evening.temp; s.rooms[i].mode = "manual"; s.rooms[i].endTime = end }
+            }, call: { s in
+                try await IntuisClient.shared.setRoomTemps(homeId: s.homeId, temps: temps, until: end)
+            })
+        }
+    }
+
     static func applyZone(id: Int) async {
         guard let z = Store.shared.snapshot?.zones.first(where: { $0.id == id }) else { return }
         await setTemps(z.temps)

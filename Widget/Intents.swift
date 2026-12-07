@@ -62,6 +62,16 @@ struct RoomToScheduleIntent: AppIntent {
     }
 }
 
+struct ToggleEveningIntent: AppIntent {
+    static let title: LocalizedStringResource = "Soir : chauffer ou non"
+    init() {}
+    func perform() async throws -> some IntentResult {
+        await Actions.toggleEvening()
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+
 struct RefreshIntent: AppIntent {
     static let title: LocalizedStringResource = "Actualiser"
     init() {}

@@ -195,7 +195,12 @@ actor IntuisClient {
 
     /// Consignes manuelles pour une ou plusieurs pieces.
     func setRoomTemps(homeId: String, temps: [String: Double], durationMinutes: Int) async throws {
-        let end = Int(Date().timeIntervalSince1970) + durationMinutes * 60
+        try await setRoomTemps(homeId: homeId, temps: temps, until: Date().addingTimeInterval(Double(durationMinutes) * 60))
+    }
+
+    /// Consignes manuelles qui se terminent a l'heure donnee.
+    func setRoomTemps(homeId: String, temps: [String: Double], until: Date) async throws {
+        let end = Int(until.timeIntervalSince1970)
         let rooms: [[String: Any]] = temps.map { id, t in
             ["id": id, "therm_setpoint_mode": "manual",
              "therm_setpoint_temperature": t, "therm_setpoint_end_time": end]

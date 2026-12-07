@@ -55,13 +55,14 @@ struct TopBar: View {
     var body: some View {
         // Trois onglets + reset + actualiser : si la place manque, on retire l'info (zone / exterieur) plutot que de tronquer.
         ViewThatFits(in: .horizontal) {
-            bar(showInfo: true)
-            bar(showInfo: false)
+            bar(showInfo: true, eveningLabel: true)
+            bar(showInfo: false, eveningLabel: true)
+            bar(showInfo: false, eveningLabel: false)
         }
         .frame(height: 22)
     }
 
-    private func bar(showInfo: Bool) -> some View {
+    private func bar(showInfo: Bool, eveningLabel: Bool) -> some View {
         HStack(spacing: 5) {
             tabButton("Actuellement", tab: "now")
             tabButton("Planning", tab: "planning")
@@ -75,6 +76,7 @@ struct TopBar: View {
                 Label(fmt(o), systemImage: "thermometer.sun")
                     .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
             }
+            eveningButton(label: eveningLabel)
             resetButton
             Button(intent: RefreshIntent()) {
                 Image(systemName: "arrow.clockwise").font(.system(size: 10, weight: .semibold))
@@ -87,11 +89,26 @@ struct TopBar: View {
     private var resetButton: some View {
         let dirty = entry.snapshot.map { $0.thermMode != "schedule" || $0.rooms.contains { $0.mode != "home" } } ?? false
         return Button(intent: ResetIntent()) {
-            Label("Reset", systemImage: "arrow.uturn.backward")
+            Image(systemName: "arrow.uturn.backward")
                 .font(.system(size: 10, weight: .semibold))
-                .padding(.horizontal, 8).padding(.vertical, 4)
+                .padding(.horizontal, 7).padding(.vertical, 5)
                 .background(RoundedRectangle(cornerRadius: 5).fill(ink.tint(dirty ? 0.20 : 0.07)))
                 .foregroundStyle(ink.text.opacity(dirty ? 0.95 : 0.4))
+        }.buttonStyle(.plain)
+    }
+
+    /// « Soir » : je suis a l'appart ce soir -> 18 °C partout jusqu'a 22h. Un second clic revient au planning (15 °C des 17h30).
+    private func eveningButton(label: Bool) -> some View {
+        let on = entry.snapshot.map { Evening.isOn($0, now: entry.date) } ?? false
+        let available = on || Evening.end(after: entry.date) != nil
+        return Button(intent: ToggleEveningIntent()) {
+            HStack(spacing: 3) {
+                Image(systemName: on ? "house.fill" : "house").font(.system(size: 10, weight: .semibold))
+                if label { Text(on ? "18°" : "Soir").font(.system(size: 10, weight: .semibold)) }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(Capsule().fill(on ? Color(red: 1.0, green: 0.54, blue: 0.0) : ink.tint(0.10)))
+            .foregroundStyle(on ? Color.white : ink.text.opacity(available ? 0.75 : 0.3))
         }.buttonStyle(.plain)
     }
 

@@ -53,7 +53,8 @@ struct Snapshot: Codable {
         var cal = Calendar(identifier: .iso8601)
         cal.timeZone = TimeZone(identifier: timezone) ?? .current
         let c = cal.dateComponents([.weekday, .hour, .minute], from: date)
-        let day = (c.weekday ?? 1) - 1   // iso8601 : 1 = lundi
+        // `weekday` vaut 1 pour DIMANCHE, meme avec le calendrier iso8601 (verifie : lundi = 2) ; on veut lundi = 0
+        let day = ((c.weekday ?? 2) + 5) % 7
         return (day, day * 1440 + (c.hour ?? 0) * 60 + (c.minute ?? 0))
     }
 
